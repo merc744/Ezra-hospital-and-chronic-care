@@ -84,6 +84,10 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  function csvCell(v) {
+    var str = String(v == null ? '' : v).replace(/"/g, '""');
+    return '"' + str + '"';
+  }
   function normEmail(e) { return String(e || '').trim().toLowerCase(); }
   function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); }
 
@@ -144,7 +148,6 @@
     return toHex(arr.buffer);
   }
   function fallbackHash(str) {
-    // Non-cryptographic fallback for contexts without SubtleCrypto.
     var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
     for (var round = 0; round < 1000; round++) {
       for (var i = 0; i < str.length; i++) {
@@ -227,12 +230,16 @@
   function runSplash(done) {
     var splash = $('#splash');
     var skip = $('#splash-skip');
-    var users = readJSON(KEY_USERS, {});
     var seen = false;
     try { seen = sessionStorage.getItem(KEY_SPLASH_SEEN) === '1'; } catch (e) { seen = false; }
 
-    if (seen) {
+    function hideSplashOverlay() {
       splash.classList.add('is-done');
+      splash.hidden = true;
+    }
+
+    if (seen) {
+      hideSplashOverlay();
       done();
       return;
     }
@@ -244,7 +251,7 @@
       finished = true;
       timers.forEach(clearTimeout);
       try { sessionStorage.setItem(KEY_SPLASH_SEEN, '1'); } catch (e) { /* ignore */ }
-      splash.classList.add('is-done');
+      hideSplashOverlay();
       done();
     }
 
@@ -257,10 +264,7 @@
       timers.push(setTimeout(finish, 1200));
       return;
     }
-    // Step A: wordmark alone (0 to 1.4s)
-    // Step B: wordmark fades, emblem pieces slide together (1.4s to 3.4s)
     timers.push(setTimeout(function () { splash.classList.add('stage-b'); }, 1400));
-    // Step C: loading bar fills (3.4s to 4.9s)
     timers.push(setTimeout(function () { splash.classList.add('stage-c'); }, 3400));
     timers.push(setTimeout(finish, 5000));
   }
@@ -724,14 +728,13 @@
     });
   }
 
-  /* Searchable multi-select for conditions. */
   function makePicker(rootId) {
     var root = $('#' + rootId);
     var input = $('#' + rootId + '-input');
     var list = $('#' + rootId + '-list');
     var chips = $('#' + rootId + '-chips');
-    var sel = [];        // condition ids
-    var customs = [];    // { id, name }
+    var sel = [];
+    var customs = [];
     var active = -1;
     var opts = [];
 
@@ -886,7 +889,6 @@
       return [null, { key: 'high', label: 'Very low' }, { key: 'mid', label: 'Low' }, { key: 'neutral', label: 'OK' }, { key: 'ok', label: 'Good' }, { key: 'ok', label: 'Very good' }][v] || null;
     }
     if (m.type === 'yesno') return v === 'yes' ? { key: 'mid', label: 'Yes' } : { key: 'ok', label: 'No' };
-    // numbers
     if (m.vl) {
       if (v > 1000) return { key: 'high', label: 'Unsuppressed' };
       if (v > 50) return { key: 'mid', label: 'Suppressed' };
@@ -1299,22 +1301,21 @@
       L.push('- ' + logs.length + (logs.length === 1 ? ' entry.' : ' entries.'));
       c.metrics.forEach(function (m) {
         if (m.type === 'bp') return;
-        var vals = logs.filter(function (l) { return l.v[m.id] != null; });
-        if (!vals.length) return;
-        if (m.type === 'bp') {
-          var ss = stats(vals.map(function (l) { return l.v.bp.s; })), ds = stats(vals.map(function (l) { return l.v.bp.d; }));
-          var hi = vals.filter(function (l) { var st = classify(m, l.v.bp, c.id, l.ts); return st && (st.key === 'high' || st.key === 'urgent'); }).length;
-          L.push('- Blood pressure: average ' + Math.round(ss.avg) + '/' + Math.round(ds.avg) + ' mmHg, highest ' + ss.max + '/' + ds.max + '. ' + hi + ' of ' + vals.length + ' at 140/90 or above.');
-        } else if (m.type === 'yesno') {
-          L.push('- ' + m.label + ': yes on ' + vals.filter(function (l) { return l.v[m.id] === 'yes'; }).length + ' of ' + vals.length + ' entries.');
+        if (m.type === 'yesno') {
+          var vals = logs.filter(function (l) { return l.v[m.id] != null; });
+          if (vals.length) L.push('- ' + m.label + ': yes on ' + vals.filter(function (l) { return l.v[m.id] === 'yes'; }).length + ' of ' + vals.length + ' entries.');
         } else if (m.type === 'mood') {
-          var ms = stats(vals.map(function (l) { return l.v[m.id]; }));
-          L.push('- Mood (1 very low to 5 very good): average ' + r1(ms.avg) + ', lowest ' + ms.min + '.');
+          var mvals = logs.filter(function (l) { return l.v[m.id] != null; });
+          var ms = stats(mvals.map(function (l) { return l.v[m.id]; }));
+          if (ms) L.push('- Mood (1 very low to 5 very good): average ' + r1(ms.avg) + ', lowest ' + ms.min + '.');
         } else {
-          var ns = stats(vals.map(function (l) { return l.v[m.id]; }));
-          var last = vals.sort(function (x, y) { return y.ts - x.ts; })[0];
-          L.push('- ' + m.label + ': latest ' + fmtVal(m, last.v[m.id]) + ' (' + fmtD(new Date(last.ts)) + ')' +
-            (ns.n > 1 ? ', average ' + r1(ns.avg) + ', range ' + r1(ns.min) + ' to ' + r1(ns.max) : '') + (m.unit && m.type !== 'scale' && ns.n > 1 ? ' ' + m.unit : '') + '.');
+          var nvals = logs.filter(function (l) { return l.v[m.id] != null; });
+          var ns = stats(nvals.map(function (l) { return l.v[m.id]; }));
+          if (ns) {
+            var last = nvals.sort(function (x, y) { return y.ts - x.ts; })[0];
+            L.push('- ' + m.label + ': latest ' + fmtVal(m, last.v[m.id]) + ' (' + fmtD(new Date(last.ts)) + ')' +
+              (ns.n > 1 ? ', average ' + r1(ns.avg) + ', range ' + r1(ns.min) + ' to ' + r1(ns.max) : '') + (m.unit && m.type !== 'scale' && ns.n > 1 ? ' ' + m.unit : '') + '.');
+          }
         }
       });
       var counts = {};
@@ -1351,6 +1352,53 @@
     }
     L.push('Recorded by the patient in Ezra. Not a clinical record.');
     return L.join('\n');
+  }
+
+  function exportBpCsv() {
+    if (!state.data) return;
+    var rows = [['Date/Time', 'Type', 'Systolic (mmHg)', 'Diastolic (mmHg)', 'Status', 'Details']];
+    state.data.bpReadings.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (r) {
+      var st = bpStatusOf(r);
+      rows.push([
+        new Date(r.ts).toISOString(),
+        'Monitor Reading',
+        r.systolic,
+        r.diastolic,
+        st ? st.label : '',
+        r.source === 'condition' ? 'Logged from condition tracker' : 'Manual entry'
+      ]);
+    });
+    state.data.bpCheckins.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (c) {
+      rows.push([
+        new Date(c.ts).toISOString(),
+        'Guided Check-In (No BP measured)',
+        '',
+        '',
+        'Guided check-in',
+        'Ready: ' + ((c.readiness && c.readiness.join('; ')) || 'None') +
+        ' | Symptoms: ' + ((c.symptoms && c.symptoms.join('; ')) || 'None')
+      ]);
+    });
+    if (rows.length === 1) {
+      toast('No BP readings or check-ins to export yet.');
+      return;
+    }
+    var csv = rows.map(function (row) { return row.map(csvCell).join(','); }).join('\n');
+    if (!window.URL || typeof window.URL.createObjectURL !== 'function') {
+      toast('CSV download is not supported in this browser.');
+      return;
+    }
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var url = window.URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = 'ezra-bp-history-' + dateKey() + '.csv';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { window.URL.revokeObjectURL(url); }, 0);
+    toast('BP CSV exported.');
   }
 
   /* ---------- Rendering ---------- */
@@ -1439,7 +1487,6 @@
     return pct;
   }
 
-  /* Seven-day bar chart built from HTML rows so it never distorts. */
   function weekBars(el, field, goal, fmt) {
     var max = goal;
     var days = [];
@@ -1527,7 +1574,6 @@
     weekBars($('#sleep-chart'), 'sleep', s.sleepGoal, function (v) { return v + ' h'; });
   }
 
-  /* Heart rate readings come from taps or user-entered values, never optical sensing. */
   function bpmStatus(value) {
     if (value < 60) return { key: 'low', label: 'Low' };
     if (value <= 100) return { key: 'ok', label: 'Normal' };
@@ -1597,6 +1643,70 @@
     }
     root.appendChild(item);
   }
+
+  function renderBpTrendCanvas(readings) {
+    var canvas = $('#bp-trend-canvas');
+    if (!canvas || !canvas.getContext) return;
+    var ctx = canvas.getContext('2d');
+    var w = canvas.width;
+    var h = canvas.height;
+    var padX = 36, padY = 24;
+    ctx.clearRect(0, 0, w, h);
+
+    var pts = readings.slice().sort(function (a, b) { return a.ts - b.ts; }).slice(-10);
+    if (pts.length < 2) {
+      canvas.hidden = true;
+      return;
+    }
+    canvas.hidden = false;
+
+    var minY = 40, maxY = 200;
+    var plotW = w - padX * 2;
+    var plotH = h - padY * 2;
+    var xAt = function (idx) { return padX + (idx / (pts.length - 1)) * plotW; };
+    var yAt = function (val) {
+      var clamped = Math.max(minY, Math.min(maxY, Number(val)));
+      return padY + plotH - ((clamped - minY) / (maxY - minY)) * plotH;
+    };
+
+    ctx.strokeStyle = 'rgba(128, 128, 128, 0.22)';
+    ctx.lineWidth = 1;
+    [60, 90, 120, 140, 180].forEach(function (level) {
+      var y = yAt(level);
+      ctx.beginPath();
+      ctx.moveTo(padX, y);
+      ctx.lineTo(w - padX, y);
+      ctx.stroke();
+    });
+
+    function drawSeries(key, stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      pts.forEach(function (pt, idx) {
+        var x = xAt(idx), y = yAt(pt[key]);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      pts.forEach(function (pt, idx) {
+        var x = xAt(idx), y = yAt(pt[key]);
+        ctx.fillStyle = stroke;
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    drawSeries('systolic', '#991B1B');
+    drawSeries('diastolic', '#0F6CBD');
+
+    ctx.fillStyle = '#6B7280';
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText('Systolic (top) & Diastolic (bottom) - last ' + pts.length + ' readings', padX, 14);
+  }
+
   function renderBp() {
     if (!state.data) return;
     var readings = state.data.bpReadings.slice().sort(function (a, b) { return b.ts - a.ts; });
@@ -1611,6 +1721,8 @@
       ? Math.round(systolic.avg) + '/' + Math.round(diastolic.avg) + ' mmHg'
       : 'No average yet');
     addBpSummaryItem(summary, 'Guided check-ins', String(checkins.length));
+
+    renderBpTrendCanvas(readings);
 
     var alert = $('#bp-alert');
     var latestStatus = latest ? bpStatusOf(latest) : null;
@@ -1683,6 +1795,7 @@
       list.appendChild(li);
     });
   }
+
   function updateBpPreview() {
     var systolic = $('#bp-systolic').value;
     var diastolic = $('#bp-diastolic').value;
@@ -1747,6 +1860,8 @@
     $('#bp-systolic').addEventListener('input', updateBpPreview);
     $('#bp-diastolic').addEventListener('input', updateBpPreview);
     $('#bp-filter-status').addEventListener('change', renderBp);
+    var exportBtn = $('#bp-export-csv');
+    if (exportBtn) exportBtn.addEventListener('click', exportBpCsv);
     $('#bp-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var systolicInput = $('#bp-systolic'), diastolicInput = $('#bp-diastolic');
@@ -1850,7 +1965,6 @@
       lat.innerHTML = '<p class="latest-empty">No readings yet. Your last 12 readings will chart here.</p>';
     }
 
-    // Chart of the last 12 readings, oldest on the left, with the 70 to 180 mg/dL band.
     var chart = $('#glucose-chart');
     var pts = sorted.slice(0, 12).reverse();
     if (pts.length) {
@@ -2148,7 +2262,6 @@
     var st = s.state && NG.states[s.state] ? s.state : null;
     var info = st ? NG.states[st] : { lines: ['112'] };
 
-    // Emergency band
     $('#sos-kicker').textContent = st ? 'Medical emergency in ' + st : 'Medical emergency in Nigeria';
     var lines = info.lines;
     $('#sos-lines').innerHTML = lines.map(function (n, i) {
@@ -2159,7 +2272,6 @@
     }).join('');
     $('#sos-note').textContent = (info.note ? info.note + ' ' : '') + 'If a call does not connect from this screen, dial the number shown.';
 
-    // Location card
     $('#loc-value').textContent = st ? (s.area ? s.area + ', ' : '') + st : 'No location set. Add your state to see hospitals near you.';
     if ($('#dir-search').value !== state.dir.query) $('#dir-search').value = state.dir.query;
     if ($('#dir-type').value !== state.dir.type) $('#dir-type').value = state.dir.type;
@@ -2168,7 +2280,6 @@
     if (document.activeElement !== $('#dir-area')) $('#dir-area').value = s.area || '';
     if (!st) $('#loc-form').hidden = false;
 
-    // Filters
     var mineBtn = $('[data-need="mine"]');
     mineBtn.hidden = myNeeds().length === 0;
     if (mineBtn.hidden && state.dir.need === 'mine') state.dir.need = 'all';
@@ -2186,7 +2297,6 @@
       b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
     });
 
-    // Results
     var out = '';
     var saved = state.data.contacts.filter(function (c) {
       var n = state.dir.need;
@@ -2299,7 +2409,6 @@
     bindQuickNavigation();
     bindBloodPressure();
 
-    // Theme
     $('#theme-toggle').addEventListener('click', function () {
       var dark = document.documentElement.getAttribute('data-theme') !== 'dark';
       document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
@@ -2312,7 +2421,6 @@
     $('#theme-toggle').setAttribute('aria-pressed', String(darkTheme));
     $('#theme-toggle').setAttribute('aria-label', darkTheme ? 'Switch to light mode' : 'Switch to dark mode');
 
-    // Heart rate
     $('#bpm-tap').addEventListener('click', function () {
       var now = Date.now();
       if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2500) tapTimes = [];
@@ -2364,7 +2472,6 @@
       renderBpm();
     });
 
-    // Steps
     $('#steps-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var inp = $('#steps-input'), err = $('#steps-error');
@@ -2382,7 +2489,6 @@
       });
     });
 
-    // Water
     $all('[data-water]').forEach(function (b) {
       b.addEventListener('click', function () {
         var amt = parseInt(b.getAttribute('data-water'), 10);
@@ -2427,7 +2533,6 @@
       if (!isNaN(weight) && weight >= 20 && weight <= 300) $('#goal-water').value = String(recommendedWater(weight));
     });
 
-    // Sleep
     $('#sleep-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var inp = $('#sleep-input'), err = $('#sleep-error');
@@ -2439,7 +2544,6 @@
       toast('Sleep saved.');
     });
 
-    // Glucose
     $all('[data-unit]').forEach(function (b) {
       b.addEventListener('click', function () {
         var prev = state.data.settings.glucoseUnit, next = b.getAttribute('data-unit');
@@ -2470,7 +2574,6 @@
       toast(st.key === 'low' ? 'Saved. This reading is low. Treat it as your care plan says.' : 'Reading saved.');
     });
 
-    // Asthma
     $all('[data-controller]').forEach(function (b) {
       b.addEventListener('click', function () {
         var t = today();
@@ -2514,7 +2617,6 @@
       toast(z && z.key === 'red' ? 'Saved. Red zone: get medical help now.' : 'Reading saved.');
     });
 
-    // Period
     function saveCycle() {
       var startEl = $('#period-start'), lenEl = $('#cycle-length'), err = $('#cycle-error');
       var len = parseInt(lenEl.value, 10);
@@ -2548,14 +2650,12 @@
 
     profilePicker = makePicker('profile-picker');
 
-    // Any other condition
     $('#gen-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var def = condDef(state.mod);
       if (def && !def.module) saveGeneric(def);
     });
 
-    // Medicines
     $('#med-list').addEventListener('click', function (e) {
       var b = e.target.closest('[data-med]');
       if (!b) return;
@@ -2583,7 +2683,6 @@
       toast(name + ' added.');
     });
 
-    // Doctor summary
     $('#summary-btn').addEventListener('click', function () {
       $('#summary-text').value = buildSummary();
       $('#summary').hidden = false;
@@ -2622,7 +2721,6 @@
       toast('Report downloaded.');
     });
 
-    // Condition switcher
     $('#mod-switch').addEventListener('click', function (e) {
       var b = e.target.closest('[data-mod]');
       if (!b) return;
@@ -2631,7 +2729,6 @@
       renderTrack();
     });
 
-    // Directory filters
     $('#need-bar').addEventListener('click', function (e) {
       var b = e.target.closest('[data-need]');
       if (!b) return;
@@ -2700,7 +2797,6 @@
       toast('Contact saved.');
     });
 
-    // Profile
     $('#settings-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var err = $('#settings-error'), ok = $('#settings-ok');
@@ -2745,7 +2841,6 @@
       });
     });
 
-    // Refresh date-based views when the app returns to the foreground.
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && state.user) renderAll();
     });

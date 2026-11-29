@@ -1,4 +1,4 @@
-  <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -261,31 +261,31 @@
             </details>
           </article>
 
-            <article class="card heart-card" aria-labelledby="heart-title">
-              <header class="card-head">
-                <span class="icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-                <h3 id="heart-title">Heart rate</h3>
-                <span class="head-meta" id="bpm-status">No reading</span>
-              </header>
-              <div class="heart-reading"><strong id="bpm-latest">--</strong><span>bpm</span><span class="heart-trend" id="bpm-trend"></span></div>
-              <div class="wave-wrap" role="img" aria-label="Animated heart rate waveform">
-                <svg viewBox="0 0 360 80" preserveAspectRatio="none" aria-hidden="true"><path id="heartbeat-wave" d="M0 40h360"/></svg>
-              </div>
-              <p class="fine heart-note">A browser cannot measure pulse optically without connected hardware or sensors. Tap-to-measure and manual/logged readings power this tracker. Resting ranges are general references, not a diagnosis.</p>
-              <p class="tap-help" id="tap-help" aria-live="polite">Tap the button in time with your pulse. At least 4 taps are needed to calculate BPM.</p>
-              <div class="btn-row">
-                <button type="button" class="btn btn-primary" id="bpm-tap">Tap to measure</button>
-                <button type="button" class="btn btn-secondary" id="bpm-reset">Reset taps</button>
-              </div>
-              <form id="bpm-form" class="inline-form" novalidate>
-                <label for="bpm-input" class="sr-only">Enter or adjust resting BPM</label>
-                <input id="bpm-input" type="number" min="25" max="250" step="1" inputmode="numeric" placeholder="Enter BPM">
-                <button type="submit" class="btn btn-secondary">Log reading</button>
-              </form>
-              <p class="field-error" id="bpm-error"></p>
-              <h4 class="list-title">BPM history</h4>
-              <ul class="log-list" id="bpm-list"></ul>
-            </article>
+          <article class="card heart-card" aria-labelledby="heart-title">
+            <header class="card-head">
+              <span class="icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <h3 id="heart-title">Heart rate</h3>
+              <span class="head-meta" id="bpm-status">No reading</span>
+            </header>
+            <div class="heart-reading"><strong id="bpm-latest">--</strong><span>bpm</span><span class="heart-trend" id="bpm-trend"></span></div>
+            <div class="wave-wrap" role="img" aria-label="Animated heart rate waveform">
+              <svg viewBox="0 0 360 80" preserveAspectRatio="none" aria-hidden="true"><path id="heartbeat-wave" d="M0 40h360"/></svg>
+            </div>
+            <p class="fine heart-note">A browser cannot measure pulse optically without connected hardware or sensors. Tap-to-measure and manual/logged readings power this tracker. Resting ranges are general references, not a diagnosis.</p>
+            <p class="tap-help" id="tap-help" aria-live="polite">Tap the button in time with your pulse. At least 4 taps are needed to calculate BPM.</p>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="bpm-tap">Tap to measure</button>
+              <button type="button" class="btn btn-secondary" id="bpm-reset">Reset taps</button>
+            </div>
+            <form id="bpm-form" class="inline-form" novalidate>
+              <label for="bpm-input" class="sr-only">Enter or adjust resting BPM</label>
+              <input id="bpm-input" type="number" min="25" max="250" step="1" inputmode="numeric" placeholder="Enter BPM">
+              <button type="submit" class="btn btn-secondary">Log reading</button>
+            </form>
+            <p class="field-error" id="bpm-error"></p>
+            <h4 class="list-title">BPM history</h4>
+            <ul class="log-list" id="bpm-list"></ul>
+          </article>
 
           <div id="wellness-block">
             <article class="card pillar" aria-labelledby="steps-title">
@@ -433,18 +433,22 @@
             <section class="bp-history" id="bp-history" aria-labelledby="bp-history-title">
               <div class="head-row">
                 <h4 id="bp-history-title">Reading history</h4>
-                <div class="field">
-                  <label class="sr-only" for="bp-filter-status">Filter BP history</label>
-                  <select id="bp-filter-status">
-                    <option value="all">All history</option>
-                    <option value="low">Low</option>
-                    <option value="ok">In range</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Very high</option>
-                    <option value="checkin">Guided check-ins</option>
-                  </select>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-secondary" id="bp-export-csv">Export CSV</button>
+                  <div class="field">
+                    <label class="sr-only" for="bp-filter-status">Filter BP history</label>
+                    <select id="bp-filter-status">
+                      <option value="all">All history</option>
+                      <option value="low">Low</option>
+                      <option value="ok">In range</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Very high</option>
+                      <option value="checkin">Guided check-ins</option>
+                    </select>
+                  </div>
                 </div>
               </div>
+              <canvas id="bp-trend-canvas" width="680" height="190" aria-label="Blood pressure trend chart"></canvas>
               <ul class="log-list" id="bp-history-list" aria-live="polite"></ul>
             </section>
             <p class="fine warn">Seek emergency help now if you have chest pain, trouble breathing, confusion, a severe headache, sudden weakness, or vision changes. Call 112 in Nigeria. A reading of 180/120 mmHg or higher with symptoms is an emergency. If a very high reading has no symptoms, rest quietly for 5 minutes, repeat it, and contact a clinician immediately.</p>
