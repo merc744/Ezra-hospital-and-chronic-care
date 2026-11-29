@@ -5,20 +5,48 @@ Ezra is a static site with two Cloudflare Pages Functions for email verification
 ## Create the Pages project
 
 1. Connect this repository to Cloudflare Pages and deploy the `main` branch.
-2. Set the project root and build output directory to the repository root. Leave the build command empty.
-3. Keep the `functions/` directory at the repository root so Pages exposes `/api/send-otp` and `/api/verify-otp`.
+2. Set the Pages build output directory to `.` for direct uploads. The repository root already contains `index.html` and `functions/`.
+3. Keep `functions/` at the repository root so Pages exposes `/api/send-otp` and `/api/verify-otp`.
+4. The upload directory `.` must not be wrapped in another static build directory.
 
 ## Configure OTP services
 
-1. The repository's `wrangler.jsonc` binds the existing Cloudflare KV namespace as `OTP_STORE`. Make sure this binding is configured for Production and Preview environments in the Pages project settings.
-2. Add these Production environment values in the Pages project settings:
-   - Secret `RESEND_API_KEY`: an API key from Resend.
-   - Secret `OTP_HMAC_SECRET`: a randomly generated secret with at least 32 characters.
-   - Variable `OTP_FROM_EMAIL`: a verified sender email address in Resend, such as `verify@your-domain.com`.
-3. Redeploy after configuring bindings and variables. Do not put secret values in JavaScript, HTML, this file, or Git.
+The repository's `wrangler.jsonc` contains:
 
-The API stores an HMAC of each code in KV for five minutes, permits at most five verification attempts, and rate-limits code requests. Resend receives the destination email and the message containing the one-time code. Health entries remain in each visitor's browser and are not sent to these services. This static app stores account records and the verified-session flag locally; it does not provide server-managed accounts, and someone with browser developer access can alter that local sign-in gate.
+- Pages output: `pages_build_output_dir = "."`
+- KV binding: `OTP_STORE`
+- KV namespace ID: `a6f4c9edeac04763a6a96f1e1dfef016`
 
-## Local use
+In Cloudflare Pages, also verify the binding under **Settings > Bindings** for Production and Preview:
 
-Opening `index.html` directly with `file://` does not provide the OTP API. The app intentionally blocks sign-in until the Pages Functions are available; it does not use a fixed or demo verification code.
+- KV namespace binding name: `OTP_STORE`
+- Namespace ID: `a6f4c9edeac04763a6a96f1e1dfef016`
+
+Add these Pages environment values:
+
+- Secret `RESEND_API_KEY`: a valid Resend API key.
+- Variable or secret `OTP_FROM_EMAIL`: a sender address on a Resend-verified domain, for example `Ezra <verify@your-domain.com>` or `verify@your-domain.com`.
+- Secret `OTP_HMAC_SECRET`: a random secret containing at least 32 characters.
+
+Redeploy after configuring bindings and values. `send-otp` reads the binding through `context.env.OTP_STORE`; it does not read a worker-global `OTP_STORE`.
+
+Resend failures now return `resendStatus` and `resendError` in the JSON response, and storage failures identify `OTP_STORE`. The frontend displays those API messages.
+
+## Direct-upload command from cmd.exe
+
+```bat
+cd /d C:\path\to\Ezra-hospital-and-chronic-care
+npx wrangler login
+npx wrangler pages deploy . --project-name ezra-health --branch=main --commit-dirty=true
+```
+
+The existing project name is `ezra-health`.
+
+## Test
+
+```bat
+curl.exe -i https://ezra-health.pages.dev/api/send-otp
+curl.exe -i -X POST https://ezra-health.pages.dev/api/send-otp -H "Content-Type: application/json" -d "{\"email\":\"you@example.com\"}"
+```
+
+For a `503`, the response identifies the exact missing `OTP_STORE`, `RESEND_API_KEY`, `OTP_FROM_EMAIL`, or `OTP_HMAC_SECRET` item. For a `502`, inspect `resendStatus` and `resendError`; confirm that `OTP_FROM_EMAIL` is verified in Resend and authorized for the Resend API key.

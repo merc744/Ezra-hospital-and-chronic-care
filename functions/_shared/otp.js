@@ -23,7 +23,7 @@ export function normalizeEmail(value) {
 }
 
 export function validEmail(value) {
-  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
+  return typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
 }
 
 export function isSameOrigin(request) {
@@ -36,12 +36,25 @@ export function isSameOrigin(request) {
   }
 }
 
+export function getOtpConfigurationError(env) {
+  if (!env || !env.OTP_STORE || typeof env.OTP_STORE.get !== 'function' ||
+      typeof env.OTP_STORE.put !== 'function' || typeof env.OTP_STORE.delete !== 'function') {
+    return 'Missing Pages binding: OTP_STORE (KV namespace).';
+  }
+  if (typeof env.RESEND_API_KEY !== 'string' || !env.RESEND_API_KEY.trim()) {
+    return 'Missing environment variable: RESEND_API_KEY.';
+  }
+  if (typeof env.OTP_FROM_EMAIL !== 'string' || !validEmail(env.OTP_FROM_EMAIL.trim())) {
+    return 'Missing or invalid environment variable: OTP_FROM_EMAIL (use a verified Resend sender address).';
+  }
+  if (typeof env.OTP_HMAC_SECRET !== 'string' || env.OTP_HMAC_SECRET.length < 32) {
+    return 'Missing or invalid environment variable: OTP_HMAC_SECRET (at least 32 characters).';
+  }
+  return '';
+}
+
 export function hasOtpConfiguration(env) {
-  return !!(env.OTP_STORE && typeof env.OTP_STORE.get === 'function' &&
-    typeof env.OTP_STORE.put === 'function' && typeof env.OTP_STORE.delete === 'function' &&
-    typeof env.RESEND_API_KEY === 'string' && env.RESEND_API_KEY &&
-    typeof env.OTP_FROM_EMAIL === 'string' && validEmail(env.OTP_FROM_EMAIL) &&
-    typeof env.OTP_HMAC_SECRET === 'string' && env.OTP_HMAC_SECRET.length >= 32);
+  return getOtpConfigurationError(env) === '';
 }
 
 export async function hmacHex(secret, value) {

@@ -1,6 +1,6 @@
 import {
+  getOtpConfigurationError,
   hmacHex,
-  hasOtpConfiguration,
   incrementWindow,
   isSameOrigin,
   jsonResponse,
@@ -14,16 +14,20 @@ import {
 var OTP_LIFETIME_SECONDS = 300;
 var RESEND_DELAY_SECONDS = 60;
 
-export async function onRequestPost({ request, env }) {
-  if (!hasOtpConfiguration(env)) {
-    return jsonResponse({ ok: false, message: 'Email verification is not configured on this site.' }, 503);
+export async function onRequestPost(context) {
+  var request = context.request;
+  var env = context.env || {};
+
+  var configurationError = getOtpConfigurationError(env);
+  if (configurationError) {
+    return jsonResponse({ ok: false, code: 'OTP_CONFIG_MISSING', message: configurationError }, 503);
   }
   if (!isSameOrigin(request)) {
-    return jsonResponse({ ok: false, message: 'Cross-site verification requests are not allowed.' }, 403);
+    return jsonResponse({ ok: false, code: 'CROSS_SITE_REQUEST', message: 'Cross-site verification requests are not allowed.' }, 403);
   }
   var body = await readJson(request);
   var email = normalizeEmail(body && body.email);
-  if (!validEmail(email)) return jsonResponse({ ok: false, message: 'Enter a valid email address.' }, 400);
+  if (!validEmail(email)) return jsonResponse({ ok: false, code: 'INVALID_EMAIL', message: 'Enter a valid email address.' }, 400);
 
   var emailHash;
   var challengeKey;
@@ -37,22 +41,18 @@ export async function onRequestPost({ request, env }) {
     var waitSeconds = cooldown && Number(cooldown.expiresAt)
       ? Math.ceil((cooldown.expiresAt - Date.now()) / 1000) : 0;
     if (waitSeconds > 0) {
-      return jsonResponse({
-        ok: false,
-        message: 'Please wait before requesting another verification code.',
-        retryAfter: waitSeconds
-      }, 429);
+      return jsonResponse({ ok: false, code: 'OTP_COOLDOWN', message: 'Please wait before requesting another verification code.', retryAfter: waitSeconds }, 429);
     }
 
     var emailWindowKey = 'ezra:otp:send-email:' + emailHash;
     if (!await incrementWindow(env.OTP_STORE, emailWindowKey, 5, 3600)) {
-      return jsonResponse({ ok: false, message: 'Too many codes requested for this email. Try again in an hour.', retryAfter: 3600 }, 429);
+      return jsonResponse({ ok: false, code: 'EMAIL_RATE_LIMIT', message: 'Too many codes requested for this email. Try again in an hour.', retryAfter: 3600 }, 429);
     }
     var ipAddress = request.headers.get('CF-Connecting-IP');
     if (ipAddress) {
       var ipHash = await hmacHex(env.OTP_HMAC_SECRET, 'ip:' + ipAddress);
       if (!await incrementWindow(env.OTP_STORE, 'ezra:otp:send-ip:' + ipHash, 10, 3600)) {
-        return jsonResponse({ ok: false, message: 'Too many verification requests. Try again later.', retryAfter: 3600 }, 429);
+        return jsonResponse({ ok: false, code: 'IP_RATE_LIMIT', message: 'Too many verification requests. Try again later.', retryAfter: 3600 }, 429);
       }
     }
 
@@ -79,7 +79,7 @@ export async function onRequestPost({ request, env }) {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          from: env.OTP_FROM_EMAIL,
+          from: env.OTP_FROM_EMAIL.trim(),
           to: [email],
           subject: 'Your Ezra verification code',
           text: 'Your Ezra verification code is ' + code + '. It expires in 5 minutes. If you did not request this code, you can ignore this email.'
@@ -90,7 +90,7 @@ export async function onRequestPost({ request, env }) {
         env.OTP_STORE.delete(challengeKey).catch(function () {}),
         env.OTP_STORE.delete(cooldownKey).catch(function () {})
       ]);
-      return jsonResponse({ ok: false, message: 'The email service could not be reached. Please try again.' }, 502);
+      return jsonResponse({ ok: false, code: 'RESEND_NETWORK_ERROR', message: 'Resend could not be reached. Check network access and retry.', resendError: String(error && error.message || 'Network request failed') }, 502);
     }
 
     if (!emailResponse.ok) {
@@ -98,11 +98,19 @@ export async function onRequestPost({ request, env }) {
         env.OTP_STORE.delete(challengeKey).catch(function () {}),
         env.OTP_STORE.delete(cooldownKey).catch(function () {})
       ]);
-      return jsonResponse({ ok: false, message: 'The verification email could not be sent. Please retry shortly.' }, 502);
+      var resendBody = await emailResponse.text().catch(function () { return ''; });
+      var resendDetail = resendBody.slice(0, 500);
+      return jsonResponse({
+        ok: false,
+        code: 'RESEND_SEND_FAILED',
+        message: 'Resend rejected the verification email. Check OTP_FROM_EMAIL sender/domain verification and the Cloudflare Pages logs.',
+        resendStatus: emailResponse.status,
+        resendError: resendDetail || 'No response body from Resend.'
+      }, 502);
     }
 
     return jsonResponse({ ok: true, expiresIn: OTP_LIFETIME_SECONDS, retryAfter: RESEND_DELAY_SECONDS });
   } catch (error) {
-    return jsonResponse({ ok: false, message: 'Verification storage is temporarily unavailable. Please retry shortly.' }, 503);
+    return jsonResponse({ ok: false, code: 'OTP_STORAGE_ERROR', message: 'OTP storage is temporarily unavailable. Check the OTP_STORE KV binding and retry.', storageError: String(error && error.message || 'Unknown KV/storage error') }, 503);
   }
 }
