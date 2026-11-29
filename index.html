@@ -1,0 +1,800 @@
+  <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ezra | Health and Chronic Care</title>
+  <meta name="description" content="A private health and chronic-care log for heart rate, glucose, steps, hydration, conditions and nearby hospitals. Data stays on this device.">
+  <meta name="theme-color" content="#991B1B">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ezra">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    try {
+      if (localStorage.getItem('ezra.theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    } catch (e) {}
+  </script>
+</head>
+<body>
+
+  <!-- Ezra brand marks -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs><clipPath id="ezra-wm-clip"><rect x="-2" y="0" width="196" height="60"/></clipPath></defs>
+    <symbol id="ezra-cross" viewBox="0 0 100 100"><path d="M34 15a7 7 0 0 1 7-7h18a7 7 0 0 1 7 7v19h19a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7h-19v19a7 7 0 0 1-7 7h-18a7 7 0 0 1-7-7v-19h-19a7 7 0 0 1-7-7v-18a7 7 0 0 1 7-7h19z" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/></symbol>
+    <symbol id="ezra-leaf" viewBox="0 0 100 100"><path d="M43 68C44 57 52 48 63 45C61 56 53 65 43 68Z" fill="#F6C9C9"/><path d="M43 68C44 57 52 48 63 45" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><path d="M66 30C50 31 34 42 34 66" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/></symbol>
+    <symbol id="ezra-emblem" viewBox="0 0 100 100"><path d="M34 15a7 7 0 0 1 7-7h18a7 7 0 0 1 7 7v19h19a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7h-19v19a7 7 0 0 1-7 7h-18a7 7 0 0 1-7-7v-19h-19a7 7 0 0 1-7-7v-18a7 7 0 0 1 7-7h19z" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/><path d="M43 68C44 57 52 48 63 45C61 56 53 65 43 68Z" fill="#F6C9C9"/><path d="M43 68C44 57 52 48 63 45" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><path d="M66 30C50 31 34 42 34 66" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/></symbol>
+    <symbol id="ezra-wordmark" viewBox="-2 0 194 60"><g fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="miter" clip-path="url(#ezra-wm-clip)"><path d="M36 4.5H4.5V55.5H36M4.5 30H32"/><path d="M48 4.5H86L48 55.5H86"/><path d="M102.5 64V4.5H117a13.5 13.5 0 0 1 0 27H102.5M115 31.5L133 64"/><path d="M144 66L165.5 10L187 66M152 44H179"/></g></symbol>
+  </svg>
+
+  <!-- Splash sequence -->
+  <div id="splash" class="splash" aria-label="Loading Ezra">
+    <button type="button" id="splash-skip" class="splash-skip" hidden>Skip</button>
+    <div class="splash-stage">
+      <div class="splash-word" aria-hidden="true"><svg viewBox="-2 0 194 60" width="176" height="55"><use href="#ezra-wordmark"/></svg></div>
+      <div class="splash-mark" aria-hidden="true">
+        <svg class="emblem" viewBox="0 0 100 100" width="120" height="120">
+          <g class="piece piece-cross"><use href="#ezra-cross" width="100" height="100"/></g>
+          <g class="piece piece-leaf"><use href="#ezra-leaf" width="100" height="100"/></g>
+        </svg>
+        <div class="splash-sub">
+          <svg viewBox="-2 0 194 60" width="118" height="37"><use href="#ezra-wordmark"/></svg>
+          <span class="tagline">HEALTH &amp; CARE</span>
+        </div>
+        <div class="splash-bar"><span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Authentication -->
+  <section id="auth" class="auth" hidden>
+    <div class="auth-inner">
+      <header class="auth-brand">
+        <svg viewBox="0 0 100 100" width="72" height="72" aria-hidden="true"><use href="#ezra-emblem"/></svg>
+        <h1 class="logo-word"><svg viewBox="-2 0 194 60" width="112" height="35" role="img" aria-label="Ezra"><use href="#ezra-wordmark"/></svg></h1>
+        <span class="tagline">HEALTH &amp; CARE</span>
+        <p class="auth-tagline">A daily log for your health and your conditions. Stored on this device only.</p>
+      </header>
+
+      <div class="card auth-card">
+        <div class="tabs" role="tablist" aria-label="Account">
+          <button type="button" role="tab" id="tab-login" aria-controls="panel-login" aria-selected="true" class="tab is-active">Log In</button>
+          <button type="button" role="tab" id="tab-signup" aria-controls="panel-signup" aria-selected="false" class="tab" tabindex="-1">Sign Up</button>
+        </div>
+
+        <form id="panel-login" role="tabpanel" aria-labelledby="tab-login" class="auth-panel" novalidate>
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input id="login-email" name="email" type="email" autocomplete="email" required>
+            <p class="field-error" id="login-email-error"></p>
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+            <p class="field-error" id="login-password-error"></p>
+          </div>
+          <p class="form-error" id="login-error" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-block">Log In</button>
+          <p class="auth-switch">New to Ezra? <button type="button" class="link-btn" data-goto-tab="signup">Create an account</button></p>
+        </form>
+
+        <form id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" class="auth-panel" hidden novalidate>
+          <div class="field">
+            <label for="signup-name">Full name</label>
+            <input id="signup-name" name="name" type="text" autocomplete="name" required>
+            <p class="field-error" id="signup-name-error"></p>
+          </div>
+          <div class="field">
+            <label for="signup-email">Email</label>
+            <input id="signup-email" name="email" type="email" autocomplete="email" required>
+            <p class="field-error" id="signup-email-error"></p>
+          </div>
+          <div class="field">
+            <label for="signup-password">Password</label>
+            <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" required aria-describedby="signup-password-hint">
+            <p class="field-hint" id="signup-password-hint">At least 8 characters.</p>
+            <p class="field-error" id="signup-password-error"></p>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="signup-state">State</label>
+              <select id="signup-state" required></select>
+              <p class="field-error" id="signup-state-error"></p>
+            </div>
+            <div class="field">
+              <label for="signup-area">Area or town</label>
+              <input id="signup-area" type="text" maxlength="60" placeholder="e.g. Ikeja" autocomplete="address-level2">
+            </div>
+          </div>
+          <p class="field-hint loc-hint">Used to show hospitals and emergency lines near you. It stays on this device.</p>
+          <fieldset class="field checks">
+            <legend>Daily wellness</legend>
+            <label class="check"><input type="checkbox" name="conditions" value="wellness" checked><span>Steps, Water &amp; Sleep</span></label>
+          </fieldset>
+          <div class="field">
+            <label class="picker-label" id="signup-picker-label" for="signup-picker-input">Conditions you live with (optional)</label>
+            <div class="picker" id="signup-picker">
+              <ul class="picker-chips" id="signup-picker-chips" aria-label="Chosen conditions"></ul>
+              <div class="picker-box">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <input id="signup-picker-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="signup-picker-list" autocomplete="off" placeholder="Search conditions">
+                <button type="button" class="picker-toggle" aria-label="Show all conditions" tabindex="-1"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              </div>
+              <ul class="picker-list" id="signup-picker-list" role="listbox" aria-labelledby="signup-picker-label" hidden></ul>
+            </div>
+          </div>
+          <p class="field-hint picker-hint">Search more than 40 conditions, or type your own. You can change this later in Profile.</p>
+          <p class="form-error" id="signup-error" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+        </form>
+      </div>
+
+      <footer class="auth-footer">
+        <a href="privacy.html">Privacy Policy</a>
+        <span aria-hidden="true">|</span>
+        <a href="terms.html">Terms and Conditions</a>
+        <p>Ezra is a personal log, not a medical device. In an emergency, call 112.</p>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Main app -->
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <span class="topbar-brand"><svg viewBox="0 0 100 100" width="28" height="28" aria-hidden="true"><use href="#ezra-emblem"/></svg><svg viewBox="-2 0 194 60" width="58" height="18" role="img" aria-label="Ezra"><use href="#ezra-wordmark"/></svg></span>
+        <nav class="top-nav" aria-label="Main navigation">
+          <button type="button" class="top-nav-link is-active" data-nav="today" aria-current="page">Today</button>
+          <button type="button" class="top-nav-link" data-nav="track">Conditions</button>
+          <button type="button" class="top-nav-link" data-nav="help">Hospitals</button>
+          <button type="button" class="top-nav-link" data-nav="profile">Profile</button>
+        </nav>
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to dark mode" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Theme</span>
+        </button>
+        <button type="button" class="topbar-loc" data-nav="help" id="topbar-loc">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11A6.5 6.5 0 0 1 18.5 10c0 4.9-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></svg>
+          <span id="topbar-loc-text">Set location</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main" id="main">
+
+      <!-- Today -->
+      <section id="view-today" class="view" aria-labelledby="today-title">
+        <div class="day-band">
+          <svg class="band-mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#ezra-cross"/></svg>
+          <div class="band-inner">
+            <p class="band-date" id="today-label"></p>
+            <h2 id="today-title" class="band-greet"><span id="greeting">Good day</span></h2>
+            <div class="vitals" id="vitals">
+              <div class="vital"><span class="vital-num" id="v-steps">0</span><span class="vital-lab">steps</span></div>
+              <div class="vital"><span class="vital-num" id="v-water">0</span><span class="vital-lab">ml water</span></div>
+              <div class="vital"><span class="vital-num" id="v-sleep">0</span><span class="vital-lab">h sleep</span></div>
+            </div>
+            <div class="streak-row">
+              <div class="streak-badge"><strong id="streak-count">0</strong><span>day streak</span></div>
+              <div class="streak-week" id="streak-week" aria-label="Last 7 days"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="view-body">
+          <article class="card meds-card" aria-labelledby="meds-title">
+            <header class="card-head">
+              <span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" transform="rotate(-35 12 12)" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9.4 8.3 5.2 7.4" stroke="currentColor" stroke-width="2"/></svg></span>
+              <h3 id="meds-title">Medicines today</h3>
+              <span class="head-meta" id="meds-meta"></span>
+            </header>
+            <ul class="med-list" id="med-list"></ul>
+            <details class="add-med" id="add-med">
+              <summary>Add a medicine</summary>
+              <form id="med-form" novalidate>
+                <div class="field">
+                  <label for="m-name">Name</label>
+                  <input id="m-name" type="text" maxlength="60" placeholder="e.g. Amlodipine">
+                </div>
+                <div class="two-col">
+                  <div class="field">
+                    <label for="m-dose">Dose</label>
+                    <input id="m-dose" type="text" maxlength="30" placeholder="e.g. 5 mg">
+                  </div>
+                  <div class="field">
+                    <label for="m-times">Times a day</label>
+                    <select id="m-times">
+                      <option value="1">Once</option>
+                      <option value="2">Twice</option>
+                      <option value="3">3 times</option>
+                      <option value="4">4 times</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="m-cond">For</label>
+                  <select id="m-cond"></select>
+                </div>
+                <p class="field-error" id="med-error"></p>
+                <button type="submit" class="btn btn-primary btn-block">Add Medicine</button>
+              </form>
+            </details>
+          </article>
+
+            <article class="card heart-card" aria-labelledby="heart-title">
+              <header class="card-head">
+                <span class="icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <h3 id="heart-title">Heart rate</h3>
+                <span class="head-meta" id="bpm-status">No reading</span>
+              </header>
+              <div class="heart-reading"><strong id="bpm-latest">--</strong><span>bpm</span><span class="heart-trend" id="bpm-trend"></span></div>
+              <div class="wave-wrap" role="img" aria-label="Animated heart rate waveform">
+                <svg viewBox="0 0 360 80" preserveAspectRatio="none" aria-hidden="true"><path id="heartbeat-wave" d="M0 40h360"/></svg>
+              </div>
+              <p class="fine heart-note">A browser cannot measure pulse optically without connected hardware or sensors. Tap-to-measure and manual/logged readings power this tracker. Resting ranges are general references, not a diagnosis.</p>
+              <p class="tap-help" id="tap-help" aria-live="polite">Tap the button in time with your pulse. At least 4 taps are needed to calculate BPM.</p>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="bpm-tap">Tap to measure</button>
+                <button type="button" class="btn btn-secondary" id="bpm-reset">Reset taps</button>
+              </div>
+              <form id="bpm-form" class="inline-form" novalidate>
+                <label for="bpm-input" class="sr-only">Enter or adjust resting BPM</label>
+                <input id="bpm-input" type="number" min="25" max="250" step="1" inputmode="numeric" placeholder="Enter BPM">
+                <button type="submit" class="btn btn-secondary">Log reading</button>
+              </form>
+              <p class="field-error" id="bpm-error"></p>
+              <h4 class="list-title">BPM history</h4>
+              <ul class="log-list" id="bpm-list"></ul>
+            </article>
+
+          <div id="wellness-block">
+            <article class="card pillar" aria-labelledby="steps-title">
+              <header class="card-head">
+                <span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3.5c1.7 0 2.6 2 2.3 4.3-.3 2-1.3 3.4-2.7 3.4S6 9.6 6 7.6 6.8 3.5 8.5 3.5zM6.7 13h3.6l-.4 3.1a2 2 0 0 1-4 .1zM15.5 7.5c1.7 0 2.5 4.1 2.5 6.1s-1.4 3.4-2.1 3.4-2.4-1.4-2.7-3.4c-.3-2.3.6-6.1 2.3-6.1zM13.7 17h3.6l.4 1.8a2 2 0 0 1-4 .1z" fill="currentColor"/></svg></span>
+                <h3 id="steps-title">Steps</h3>
+                <span class="head-meta" id="steps-pct">0%</span>
+              </header>
+              <p class="big-figure"><strong id="steps-total">0</strong><span>of <span id="steps-goal">8,000</span></span></p>
+              <div class="meter" role="progressbar" aria-labelledby="steps-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="steps-meter"><span></span></div>
+              <div class="star-progress" id="star-progress"></div>
+              <div class="mini-chart" id="steps-chart" aria-label="Steps, last 7 days"></div>
+              <form class="inline-form" id="steps-form" novalidate>
+                <label for="steps-input" class="sr-only">Steps to add</label>
+                <input id="steps-input" type="number" inputmode="numeric" min="1" max="100000" placeholder="Add steps">
+                <button type="submit" class="btn btn-primary">Add</button>
+                <button type="button" class="btn btn-ghost" id="steps-reset">Reset</button>
+              </form>
+              <p class="field-error" id="steps-error"></p>
+            </article>
+
+            <article class="card pillar" aria-labelledby="water-title">
+              <header class="card-head">
+                <span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c3.2 4.1 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.9 6-11z" fill="currentColor"/></svg></span>
+                <h3 id="water-title">Water</h3>
+                <span class="head-meta" id="water-pct">0%</span>
+              </header>
+              <p class="big-figure"><strong id="water-total">0</strong><span>of <span id="water-goal">2,000</span> ml</span></p>
+              <div class="glasses" id="water-glasses" role="img" aria-label="Glasses of water"></div>
+              <div class="meter" role="progressbar" aria-label="Daily water target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="water-meter"><span></span></div>
+              <p class="water-status" id="water-status" aria-live="polite"></p>
+              <div class="btn-row">
+                <button type="button" class="btn btn-secondary" data-water="250">+250 ml</button>
+                <button type="button" class="btn btn-secondary" data-water="500">+500 ml</button>
+                <button type="button" class="btn btn-ghost" id="water-undo">Undo last</button>
+                <button type="button" class="btn btn-ghost" id="water-reset">Reset</button>
+              </div>
+              <form class="inline-form" id="water-form" novalidate>
+                <label for="water-input" class="sr-only">Custom water amount in millilitres</label>
+                <input id="water-input" type="number" min="1" max="5000" step="1" inputmode="numeric" placeholder="Custom ml">
+                <button type="submit" class="btn btn-secondary">Add water</button>
+              </form>
+              <p class="field-error" id="water-error"></p>
+              <p class="fine">General hydration target only, not medical advice. Ask your care team for a personal fluid target, especially with kidney or heart conditions.</p>
+            </article>
+
+            <article class="card pillar" aria-labelledby="sleep-title">
+              <header class="card-head">
+                <span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg></span>
+                <h3 id="sleep-title">Sleep</h3>
+                <span class="head-meta">Goal <span id="sleep-goal">8</span> h</span>
+              </header>
+              <p class="big-figure"><strong id="sleep-total">0</strong><span>hours last night</span></p>
+              <div class="mini-chart" id="sleep-chart" aria-label="Sleep, last 7 nights"></div>
+              <form class="inline-form" id="sleep-form" novalidate>
+                <label for="sleep-input" class="sr-only">Hours slept last night</label>
+                <input id="sleep-input" type="number" inputmode="decimal" min="0" max="24" step="0.25" placeholder="Hours last night">
+                <button type="submit" class="btn btn-primary">Save</button>
+              </form>
+              <p class="field-error" id="sleep-error"></p>
+            </article>
+          </div>
+
+          <div class="card empty" id="wellness-off" hidden>
+            <p>Steps, water and sleep tracking is turned off. Turn it on in <button type="button" class="link-btn" data-nav="profile">Profile</button>.</p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Conditions -->
+      <section id="view-track" class="view" aria-labelledby="track-title" hidden>
+        <div class="page-head">
+          <div class="head-row">
+            <div>
+              <h2 id="track-title">Conditions</h2>
+              <p>Log readings as you take them.</p>
+            </div>
+            <button type="button" class="btn btn-onred" id="summary-btn">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 8h6M9 12h6M9 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              Doctor summary
+            </button>
+          </div>
+        </div>
+        <div class="view-body">
+          <div class="mod-switch" role="tablist" aria-label="Condition" id="mod-switch"></div>
+
+          <div class="card empty" id="track-empty" hidden>
+            <p>You have not added any conditions yet. Add the ones you live with in <button type="button" class="link-btn" data-nav="profile">Profile</button> and a tracker appears here for each.</p>
+          </div>
+
+          <!-- Any other condition -->
+          <article class="card module" id="mod-generic" aria-labelledby="gen-title" hidden>
+            <header class="card-head">
+              <span class="icon-tile" id="gen-icon"></span>
+              <div class="head-text">
+                <h3 id="gen-title"></h3>
+                <p class="head-sub" id="gen-group"></p>
+              </div>
+            </header>
+            <div class="alert" id="gen-alert" role="alert" hidden></div>
+            <details class="help-box" id="gen-help">
+              <summary>When to get help</summary>
+              <ul id="gen-help-list"></ul>
+            </details>
+            <div class="latest" id="gen-latest"></div>
+            <div class="bar-chart" id="gen-chart"></div>
+            <form id="gen-form" class="sub-block" novalidate>
+              <h4>New entry</h4>
+              <div id="gen-fields"></div>
+              <fieldset class="field" id="gen-sym-wrap">
+                <legend>Symptoms today</legend>
+                <div class="chip-grid" id="gen-symptoms"></div>
+                <p class="field-hint">Items marked with a red dot can be warning signs.</p>
+              </fieldset>
+              <div class="field">
+                <label for="gen-notes">Notes</label>
+                <input id="gen-notes" type="text" maxlength="200" placeholder="Optional">
+              </div>
+              <p class="field-error" id="gen-error"></p>
+              <button type="submit" class="btn btn-primary btn-block">Save Entry</button>
+            </form>
+            <p class="fine" id="gen-fine"></p>
+            <h4 class="list-title">History</h4>
+            <ul class="log-list" id="gen-list"></ul>
+          </article>
+
+          <!-- Diabetes -->
+          <article class="card module" id="mod-diabetes" aria-labelledby="dia-title" hidden>
+            <header class="card-head">
+              <span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c3.2 4.1 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.8-6.9 6-11z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 14.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+              <h3 id="dia-title">Blood glucose</h3>
+              <span class="unit-switch" role="group" aria-label="Glucose unit">
+                <button type="button" class="seg" data-unit="mgdl">mg/dL</button>
+                <button type="button" class="seg" data-unit="mmol">mmol/L</button>
+              </span>
+            </header>
+            <div class="latest" id="glucose-latest"></div>
+            <div class="glucose-summary" id="glucose-summary"></div>
+            <div class="bar-chart" id="glucose-chart" aria-label="Recent glucose readings"></div>
+            <form id="glucose-form" class="sub-block" novalidate>
+              <div class="field">
+                <label for="glucose-input">New reading (<span class="unit-label">mg/dL</span>)</label>
+                <input id="glucose-input" type="number" inputmode="decimal" step="any" min="0">
+                <p class="field-error" id="glucose-error"></p>
+              </div>
+              <fieldset class="field">
+                <legend>Meal tag</legend>
+                <div class="seg-group" id="meal-tags">
+                  <label class="seg-radio"><input type="radio" name="meal" value="Fasting" checked><span>Fasting</span></label>
+                  <label class="seg-radio"><input type="radio" name="meal" value="Pre-Meal"><span>Pre-Meal</span></label>
+                  <label class="seg-radio"><input type="radio" name="meal" value="Post-Meal"><span>Post-Meal</span></label>
+                  <label class="seg-radio"><input type="radio" name="meal" value="Bedtime"><span>Bedtime</span></label>
+                </div>
+              </fieldset>
+              <p class="status-line" id="glucose-preview" aria-live="polite"></p>
+              <button type="submit" class="btn btn-primary btn-block">Save Reading</button>
+            </form>
+            <p class="fine">General references: Low is below 70 mg/dL (3.9 mmol/L). Target ranges are at or below 130 before meals and 180 after meals. Elevated is above those targets; High is above 180 before meals or 250 after meals. Your care team may set different targets.</p>
+            <h4 class="list-title">History</h4>
+            <div class="filter-split glucose-filters">
+              <div class="field">
+                <label for="glucose-filter-meal">Meal context</label>
+                <select id="glucose-filter-meal"><option value="all">All contexts</option><option>Fasting</option><option>Pre-Meal</option><option>Post-Meal</option><option>Bedtime</option></select>
+              </div>
+              <div class="field">
+                <label for="glucose-filter-status">Status</label>
+                <select id="glucose-filter-status"><option value="all">All statuses</option><option value="low">Low</option><option value="ok">Target/Normal</option><option value="elevated">Elevated</option><option value="high">High</option></select>
+              </div>
+            </div>
+            <ul class="log-list" id="glucose-list"></ul>
+          </article>
+
+          <!-- Asthma -->
+          <article class="card module" id="mod-asthma" aria-labelledby="ast-title" hidden>
+            <header class="card-head">
+              <span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v7M12 11c-1.5 0-2-2-4-2-2.5 0-4 4-4 8 0 2 1 3 2.5 3 2.5 0 5.5-2 5.5-6M12 11c1.5 0 2-2 4-2 2.5 0 4 4 4 8 0 2-1 3-2.5 3-2.5 0-5.5-2-5.5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <h3 id="ast-title">Asthma</h3>
+            </header>
+
+            <div class="split-2">
+              <div class="sub-tile">
+                <h4>Controller inhaler</h4>
+                <div class="seg-group" role="group" aria-label="Controller inhaler status">
+                  <button type="button" class="seg" data-controller="taken">Taken</button>
+                  <button type="button" class="seg" data-controller="missed">Not taken</button>
+                </div>
+              </div>
+              <div class="sub-tile">
+                <h4 id="rescue-label">Rescue puffs today</h4>
+                <div class="counter" role="group" aria-labelledby="rescue-label">
+                  <button type="button" class="btn btn-secondary counter-btn" id="rescue-minus" aria-label="Remove one puff"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+                  <output id="rescue-count" aria-live="polite">0</output>
+                  <button type="button" class="btn btn-secondary counter-btn" id="rescue-plus" aria-label="Add one puff"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <p class="fine warn" id="rescue-note"></p>
+
+            <form id="peak-form" class="sub-block" novalidate>
+              <h4>Peak flow</h4>
+              <div class="zone-gauge" id="zone-gauge" aria-hidden="true">
+                <div class="zg-track"><span class="zg-red"></span><span class="zg-yellow"></span><span class="zg-green"></span></div>
+                <div class="zg-marker" id="zg-marker" hidden></div>
+                <div class="zg-labels"><span>Red</span><span>Yellow</span><span>Green</span></div>
+              </div>
+              <div class="two-col">
+                <div class="field">
+                  <label for="peak-input">Reading (L/min)</label>
+                  <input id="peak-input" type="number" inputmode="numeric" min="50" max="900">
+                </div>
+                <div class="field">
+                  <label for="peak-best">Personal best</label>
+                  <input id="peak-best" type="number" inputmode="numeric" min="50" max="900">
+                </div>
+              </div>
+              <p class="field-error" id="peak-error"></p>
+              <p class="status-line" id="peak-preview" aria-live="polite"></p>
+              <fieldset class="field">
+                <legend>Triggers</legend>
+                <div class="chip-grid" id="trigger-list"></div>
+              </fieldset>
+              <div class="field">
+                <label for="peak-notes">Notes</label>
+                <input id="peak-notes" type="text" maxlength="200" placeholder="Optional">
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Save Reading</button>
+            </form>
+            <p class="fine">Zones use your personal best: Green is 80% or more, Yellow is 50 to 79%, Red is below 50%. Follow your asthma action plan. A Red zone reading needs medical help now.</p>
+            <h4 class="list-title">History</h4>
+            <ul class="log-list" id="peak-list"></ul>
+          </article>
+
+          <!-- Period -->
+          <article class="card module" id="mod-period" aria-labelledby="per-title" hidden>
+            <header class="card-head">
+              <span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></span>
+              <h3 id="per-title">Period flow</h3>
+            </header>
+
+            <div class="cycle-summary">
+              <div><span class="cycle-num" id="cycle-day">--</span><span class="cycle-label">Cycle day</span></div>
+              <div><span class="cycle-num" id="cycle-next">--</span><span class="cycle-label" id="cycle-next-label">Days to next period</span></div>
+            </div>
+            <div class="cycle-strip" id="cycle-strip" aria-hidden="true"></div>
+            <div class="cycle-key" aria-hidden="true"><span><i class="k-flow"></i>Logged flow</span><span><i class="k-today"></i>Today</span><span><i class="k-next"></i>Expected start</span></div>
+
+            <div class="two-col sub-block">
+              <div class="field">
+                <label for="period-start">Last period started</label>
+                <input id="period-start" type="date">
+              </div>
+              <div class="field">
+                <label for="cycle-length">Cycle length (days)</label>
+                <input id="cycle-length" type="number" min="18" max="60" inputmode="numeric">
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-block" id="period-today">Period started today</button>
+            <p class="field-error" id="cycle-error"></p>
+
+            <form id="period-form" class="sub-block" novalidate>
+              <h4>Log today</h4>
+              <fieldset class="field">
+                <legend>Flow intensity</legend>
+                <div class="seg-group">
+                  <label class="seg-radio"><input type="radio" name="flow" value="Spotting"><span>Spotting</span></label>
+                  <label class="seg-radio"><input type="radio" name="flow" value="Light"><span>Light</span></label>
+                  <label class="seg-radio"><input type="radio" name="flow" value="Medium" checked><span>Medium</span></label>
+                  <label class="seg-radio"><input type="radio" name="flow" value="Heavy"><span>Heavy</span></label>
+                </div>
+              </fieldset>
+              <div class="field">
+                <label for="period-notes">Symptoms</label>
+                <textarea id="period-notes" rows="2" maxlength="300" placeholder="Cramps, headache, mood, anything worth noting"></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Save Entry</button>
+            </form>
+            <p class="fine">The next period estimate is based on the cycle length you enter. It is not a method of birth control.</p>
+            <h4 class="list-title">History</h4>
+            <ul class="log-list" id="period-list"></ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- Directory -->
+      <section id="view-help" class="view" aria-labelledby="help-title" hidden>
+        <div class="sos-band">
+          <p class="sos-kicker" id="sos-kicker">Medical emergency</p>
+          <h2 id="help-title">Call for help now</h2>
+          <div class="sos-lines" id="sos-lines"></div>
+          <p class="sos-note" id="sos-note"></p>
+        </div>
+
+        <div class="view-body">
+          <div class="card loc-card" id="loc-card">
+            <div class="loc-row">
+              <div>
+                <p class="loc-label">Showing hospitals near</p>
+                <p class="loc-value" id="loc-value">No location set</p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="loc-edit">Change</button>
+            </div>
+            <form id="loc-form" class="loc-form" hidden novalidate>
+              <div class="two-col">
+                <div class="field">
+                  <label for="dir-state">State</label>
+                  <select id="dir-state"></select>
+                </div>
+                <div class="field">
+                  <label for="dir-area">Area or town</label>
+                  <input id="dir-area" type="text" maxlength="60" placeholder="e.g. Ikeja">
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Update location</button>
+            </form>
+          </div>
+
+          <div class="filters">
+            <div class="directory-search">
+              <div class="field">
+                <label for="dir-search">Search facility or area</label>
+                <input type="search" id="dir-search" placeholder="Hospital, town, or neighbourhood">
+              </div>
+              <div class="field">
+                <label for="dir-type">Facility type</label>
+                <select id="dir-type"><option value="any">Any type</option><option value="teaching">Teaching hospital</option><option value="federal">Federal medical centre</option><option value="private-hospital">Private hospital</option><option value="clinic">Clinic</option><option value="specialist">Specialist hospital</option></select>
+              </div>
+            </div>
+            <div class="filter-bar" role="group" aria-label="Care needed" id="need-bar">
+              <button type="button" class="filter" data-need="mine" aria-pressed="false">For my conditions</button>
+              <button type="button" class="filter" data-need="all" aria-pressed="false">All</button>
+              <button type="button" class="filter" data-need="emergency" aria-pressed="false">24/7 Emergency</button>
+              <button type="button" class="filter" data-need="diabetes" aria-pressed="false">Diabetes</button>
+              <button type="button" class="filter" data-need="asthma" aria-pressed="false">Asthma and lungs</button>
+              <button type="button" class="filter" data-need="obgyn" aria-pressed="false">Period / OB-GYN</button>
+            </div>
+            <div class="filter-split">
+              <div class="seg-group small" role="group" aria-label="Ownership" id="own-bar">
+                <button type="button" class="seg" data-own="any">Any</button>
+                <button type="button" class="seg" data-own="public">Public</button>
+                <button type="button" class="seg" data-own="private">Private</button>
+              </div>
+              <div class="seg-group small" role="group" aria-label="Cost level" id="cost-bar">
+                <button type="button" class="seg" data-cost="0">Any cost</button>
+                <button type="button" class="seg" data-cost="1" aria-label="Lower cost">&#8358;</button>
+                <button type="button" class="seg" data-cost="2" aria-label="Moderate cost">&#8358;&#8358;</button>
+                <button type="button" class="seg" data-cost="3" aria-label="Higher cost">&#8358;&#8358;&#8358;</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="dir-results"></div>
+
+          <details class="card add-card" id="add-card">
+            <summary>Save your own hospital or doctor</summary>
+            <form id="contact-form" novalidate>
+              <div class="field">
+                <label for="c-name">Name</label>
+                <input id="c-name" type="text" maxlength="80" required>
+              </div>
+              <div class="two-col">
+                <div class="field">
+                  <label for="c-type">Type</label>
+                  <select id="c-type">
+                    <option value="Hospital">Hospital</option>
+                    <option value="Doctor">Doctor</option>
+                    <option value="Clinic">Clinic</option>
+                    <option value="Pharmacy">Pharmacy</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="c-spec">Care</label>
+                  <select id="c-spec">
+                    <option value="emergency">24/7 Emergency</option>
+                    <option value="diabetes">Diabetes</option>
+                    <option value="asthma">Asthma and lungs</option>
+                    <option value="obgyn">Period / OB-GYN</option>
+                    <option value="general">General</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="c-address">Address</label>
+                <input id="c-address" type="text" maxlength="160" autocomplete="street-address">
+              </div>
+              <div class="field">
+                <label for="c-phone">Phone number</label>
+                <input id="c-phone" type="tel" maxlength="24" autocomplete="tel" placeholder="e.g. 0803 000 0000" required>
+              </div>
+              <p class="form-error" id="contact-error" role="alert"></p>
+              <button type="submit" class="btn btn-primary btn-block">Save Contact</button>
+            </form>
+          </details>
+
+          <p class="fine source-note" id="dir-source"></p>
+        </div>
+      </section>
+
+      <!-- Profile -->
+      <section id="view-profile" class="view" aria-labelledby="profile-title" hidden>
+        <div class="page-head">
+          <h2 id="profile-title">Profile</h2>
+        </div>
+        <div class="view-body">
+          <article class="card profile-card">
+            <span class="avatar" id="avatar" aria-hidden="true"></span>
+            <div>
+              <p class="profile-name" id="profile-name"></p>
+              <p class="muted small" id="profile-email"></p>
+              <p class="muted small" id="profile-since"></p>
+            </div>
+          </article>
+
+          <form class="card" id="settings-form" novalidate>
+            <h3>Personal details</h3>
+            <div class="two-col">
+              <div class="field">
+                <label for="p-name">Name</label>
+                <input id="p-name" type="text" minlength="2" maxlength="80" required>
+              </div>
+              <div class="field">
+                <label for="p-weight">Weight (kg)</label>
+                <input id="p-weight" type="number" min="20" max="300" step="0.1" inputmode="decimal" placeholder="Optional">
+              </div>
+            </div>
+            <h3>Location</h3>
+            <div class="two-col">
+              <div class="field">
+                <label for="p-state">State</label>
+                <select id="p-state"></select>
+              </div>
+              <div class="field">
+                <label for="p-area">Area or town</label>
+                <input id="p-area" type="text" maxlength="60">
+              </div>
+            </div>
+            <h3>Tracking</h3>
+            <fieldset class="field checks">
+              <legend class="sr-only">Daily wellness</legend>
+              <label class="check"><input type="checkbox" name="conditions" value="wellness"><span>Steps, Water &amp; Sleep</span></label>
+            </fieldset>
+            <div class="field">
+            <label class="picker-label" id="profile-picker-label" for="profile-picker-input">My conditions</label>
+            <div class="picker" id="profile-picker">
+              <ul class="picker-chips" id="profile-picker-chips" aria-label="Chosen conditions"></ul>
+              <div class="picker-box">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <input id="profile-picker-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="profile-picker-list" autocomplete="off" placeholder="Search conditions">
+                <button type="button" class="picker-toggle" aria-label="Show all conditions" tabindex="-1"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+              </div>
+              <ul class="picker-list" id="profile-picker-list" role="listbox" aria-labelledby="profile-picker-label" hidden></ul>
+            </div>
+          </div>
+            <h3>Daily goals</h3>
+            <div class="three-col">
+              <div class="field">
+                <label for="goal-steps">Steps</label>
+                <input id="goal-steps" type="number" min="500" max="100000" step="500" inputmode="numeric">
+              </div>
+              <div class="field">
+                <label for="goal-water">Water (ml)</label>
+                <input id="goal-water" type="number" min="250" max="8000" step="250" inputmode="numeric">
+                <p class="field-hint" id="water-recommendation">General starting point: about 30 ml per kg of body weight. This is not medical advice.</p>
+              </div>
+              <div class="field">
+                <label for="goal-sleep">Sleep (h)</label>
+                <input id="goal-sleep" type="number" min="1" max="14" step="0.5" inputmode="decimal">
+              </div>
+            </div>
+            <p class="form-error" id="settings-error" role="alert"></p>
+            <p class="form-ok" id="settings-ok" role="status"></p>
+            <button type="submit" class="btn btn-primary btn-block">Save Settings</button>
+          </form>
+
+          <article class="card">
+            <h3>About your data</h3>
+            <p class="small">Everything you log is saved in this browser on this device. Nothing is sent to a server. Clearing your browser data removes it.</p>
+            <ul class="link-list">
+              <li><a href="privacy.html">Privacy Policy</a></li>
+              <li><a href="terms.html">Terms and Conditions</a></li>
+            </ul>
+            <p class="fine">Ezra does not diagnose or treat any condition. Talk to your doctor before changing treatment.</p>
+          </article>
+
+          <div class="stack">
+            <button type="button" class="btn btn-dark btn-block" id="logout-btn">Log Out</button>
+            <button type="button" class="btn btn-danger-outline btn-block" id="delete-btn">Delete Account and Data</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Main">
+      <button type="button" class="nav-item is-active" data-nav="today" aria-current="page">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Today</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="track">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Conditions</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="help">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v9M7.5 12h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span>Hospitals</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="profile">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20c1.2-3.6 4-5.2 7.5-5.2s6.3 1.6 7.5 5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="confirm" class="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-msg" hidden>
+    <div class="confirm-box">
+      <p id="confirm-msg"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-ghost" id="confirm-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirm-ok">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="summary" class="confirm" role="dialog" aria-modal="true" aria-labelledby="summary-title" hidden>
+    <div class="confirm-box summary-box">
+      <div class="summary-head">
+        <h2 id="summary-title">Summary for your doctor</h2>
+        <button type="button" class="btn btn-ghost" id="summary-close" aria-label="Close">Close</button>
+      </div>
+      <p class="small muted">Last 30 days. Download the report or copy it into a message.</p>
+      <label for="summary-text" class="sr-only">Summary text</label>
+      <textarea id="summary-text" readonly rows="14"></textarea>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-primary" id="summary-copy">Copy summary</button>
+        <button type="button" class="btn btn-secondary" id="summary-download">Download report</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="conditions.js"></script>
+  <script src="hospitals.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
