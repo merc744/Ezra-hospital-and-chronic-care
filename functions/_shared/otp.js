@@ -37,8 +37,8 @@ export function isSameOrigin(request) {
 }
 
 export function hasOtpConfiguration(env) {
-  return !!(env.OTP_KV && typeof env.OTP_KV.get === 'function' &&
-    typeof env.OTP_KV.put === 'function' && typeof env.OTP_KV.delete === 'function' &&
+  return !!(env.OTP_STORE && typeof env.OTP_STORE.get === 'function' &&
+    typeof env.OTP_STORE.put === 'function' && typeof env.OTP_STORE.delete === 'function' &&
     typeof env.RESEND_API_KEY === 'string' && env.RESEND_API_KEY &&
     typeof env.OTP_FROM_EMAIL === 'string' && validEmail(env.OTP_FROM_EMAIL) &&
     typeof env.OTP_HMAC_SECRET === 'string' && env.OTP_HMAC_SECRET.length >= 32);

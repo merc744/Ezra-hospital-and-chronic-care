@@ -20,21 +20,21 @@ export async function onRequestPost({ request, env }) {
   try {
     var emailHash = await hmacHex(env.OTP_HMAC_SECRET, 'email:' + email);
     var challengeKey = 'ezra:otp:challenge:' + emailHash;
-    var record = await env.OTP_KV.get(challengeKey, 'json');
+    var record = await env.OTP_STORE.get(challengeKey, 'json');
     if (!record || !Number(record.expiresAt)) {
       return jsonResponse({ ok: false, message: 'That code has expired. Request a new one.' }, 410);
     }
     if (Date.now() >= Number(record.expiresAt)) {
-      await env.OTP_KV.delete(challengeKey);
+      await env.OTP_STORE.delete(challengeKey);
       return jsonResponse({ ok: false, message: 'That code has expired. Request a new one.' }, 410);
     }
     if (Number(record.attempts) >= MAX_ATTEMPTS) {
-      await env.OTP_KV.delete(challengeKey);
+      await env.OTP_STORE.delete(challengeKey);
       return jsonResponse({ ok: false, message: 'Too many incorrect attempts. Request a new code.', retryAfter: 60 }, 429);
     }
     if (typeof record.salt !== 'string' || typeof record.codeHash !== 'string' ||
         !Number.isInteger(record.attempts) || record.attempts < 0) {
-      await env.OTP_KV.delete(challengeKey);
+      await env.OTP_STORE.delete(challengeKey);
       return jsonResponse({ ok: false, message: 'That code has expired. Request a new one.' }, 410);
     }
 
@@ -42,15 +42,15 @@ export async function onRequestPost({ request, env }) {
     if (!safeEqual(submittedHash, record.codeHash)) {
       record.attempts = Number(record.attempts) + 1;
       if (record.attempts >= MAX_ATTEMPTS) {
-        await env.OTP_KV.delete(challengeKey);
+        await env.OTP_STORE.delete(challengeKey);
         return jsonResponse({ ok: false, message: 'Too many incorrect attempts. Request a new code.', retryAfter: 60 }, 429);
       }
       var remaining = Math.max(1, Math.ceil((Number(record.expiresAt) - Date.now()) / 1000));
-      await env.OTP_KV.put(challengeKey, JSON.stringify(record), { expirationTtl: Math.min(OTP_LIFETIME_SECONDS, remaining) });
+      await env.OTP_STORE.put(challengeKey, JSON.stringify(record), { expirationTtl: Math.min(OTP_LIFETIME_SECONDS, remaining) });
       return jsonResponse({ ok: false, message: 'That code is invalid. Check it and try again.', attemptsRemaining: MAX_ATTEMPTS - record.attempts }, 400);
     }
 
-    await env.OTP_KV.delete(challengeKey);
+    await env.OTP_STORE.delete(challengeKey);
     return jsonResponse({ ok: true, verifiedAt: Date.now() });
   } catch (error) {
     return jsonResponse({ ok: false, message: 'Verification is temporarily unavailable. Please retry shortly.' }, 503);

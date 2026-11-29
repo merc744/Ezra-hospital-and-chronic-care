@@ -10,7 +10,7 @@ Ezra is a static site with two Cloudflare Pages Functions for email verification
 
 ## Configure OTP services
 
-1. Create a Cloudflare KV namespace and add it as a Pages binding named `OTP_KV`. Configure the binding for both Production and Preview environments.
+1. The repository's `wrangler.jsonc` binds the existing Cloudflare KV namespace as `OTP_STORE`. Make sure this binding is configured for Production and Preview environments in the Pages project settings.
 2. Add these Production environment values in the Pages project settings:
    - Secret `RESEND_API_KEY`: an API key from Resend.
    - Secret `OTP_HMAC_SECRET`: a randomly generated secret with at least 32 characters.
