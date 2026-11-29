@@ -1,5 +1,5 @@
 /* Ezra service worker: caches the app shell so Ezra opens offline. */
-var CACHE = 'ezra-v7';
+var CACHE = 'ezra-v8';
 var FILES = [
   './',
   './index.html',

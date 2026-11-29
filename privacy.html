@@ -21,10 +21,10 @@
 
   <main class="doc">
     <h1>Privacy Policy</h1>
-    <p class="doc-date">Effective November 27, 2026</p>
+    <p class="doc-date">Effective November 29, 2026</p>
 
     <div class="callout">
-      <p><strong>The short version:</strong> Ezra stores everything you enter in your browser on your own device. We do not run a server that receives your health data, and we do not sell, share or analyze it.</p>
+      <p><strong>The short version:</strong> Your health entries stay in your browser on your device and are not uploaded. Ezra sends your email address and a temporary verification code through Cloudflare and Resend to verify sign-in. These services do not receive your health entries.</p>
     </div>
 
     <h2>1. What Ezra stores</h2>
@@ -34,25 +34,29 @@
       <li>A salted, one-way hash of your password. Your password itself is not stored.</li>
       <li>The modules you chose to track and your daily goals, including step targets, hydration targets and earned step-goal stars.</li>
       <li>The state and area you enter, used only to sort the hospital directory and show your state emergency lines.</li>
-      <li>Health entries you make: steps, water intake, sleep hours, blood glucose readings and meal tags, BPM readings, inhaler use, peak flow readings, asthma triggers, period flow, cycle dates and symptom notes.</li>
+      <li>Health entries you make: blood pressure readings and guided check-ins, steps, water intake, sleep hours, blood glucose readings and meal tags, BPM readings, inhaler use, peak flow readings, asthma triggers, period flow, cycle dates and symptom notes.</li>
       <li>Hospitals, doctors and phone numbers you add to your directory.</li>
     </ul>
 
-    <h2>2. What Ezra does not do</h2>
+    <h2>2. Email verification and service providers</h2>
+    <p>When you register or sign in, Ezra sends your email address to a Cloudflare Pages Function. The function creates a one-time code and asks Resend to deliver it to you. The code is valid for 5 minutes. Cloudflare KV stores a keyed hash of the code temporarily; it does not store the code itself. The verification code and email address are sent to Resend for delivery. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a> and <a href="https://resend.com/legal/privacy-policy">Resend privacy policy</a> for their handling of service data.</p>
+    <p>Ezra does not send passwords or health entries to these services. Your account profile and health records remain in this browser and are not synchronized to a server.</p>
+
+    <h2>3. What Ezra does not do</h2>
     <ul>
-      <li>Ezra does not send your entries to us or to any third party.</li>
+      <li>Ezra does not send your health entries to us or to any third party.</li>
       <li>Ezra does not use advertising, analytics or tracking scripts.</li>
       <li>Ezra does not sell or rent personal information.</li>
       <li>Ezra does not sync between devices. An account made on your phone does not exist on your laptop.</li>
     </ul>
 
-    <h2>3. Links that leave Ezra</h2>
+    <h2>4. Links that leave Ezra</h2>
     <p>Two actions hand off to other apps. The <strong>Call</strong> buttons open your phone's dialer with the number shown. The <strong>Directions</strong> buttons open Google Maps with the hospital's name and address. Once you leave Ezra, the privacy policy of that app or website applies. Ezra does not pass your health entries or your saved location to either.</p>
 
-    <h2>4. Security</h2>
-    <p>Because your data lives in your browser, anyone who can unlock your device and open your browser may be able to see it. Use a device passcode, and log out on shared devices. Browser storage is not encrypted by Ezra. Do not use Ezra on a device you do not control.</p>
+    <h2>5. Security</h2>
+    <p>Because your profile and health data live in your browser, anyone who can unlock your device and open your browser may be able to see them. Use a device passcode, and log out on shared devices. Browser storage is not encrypted by Ezra. Do not use Ezra on a device you do not control. The verified sign-in state is stored locally, not in a server-managed account; someone with developer access to your browser can change local storage or bypass that local gate. Verification codes expire after 5 minutes and are limited to a small number of attempts.</p>
 
-    <h2>5. Keeping and deleting your data</h2>
+    <h2>6. Keeping and deleting your data</h2>
     <p>Your data stays on the device until you remove it. You can delete it at any time in two ways:</p>
     <ul>
       <li>In Ezra, open <strong>Profile</strong> and choose <strong>Delete Account and Data</strong>. This removes your account and every entry from this device.</li>
@@ -60,13 +64,13 @@
     </ul>
     <p>Deleted data cannot be recovered, because no copy exists anywhere else.</p>
 
-    <h2>6. Health information</h2>
-    <p>Health information is sensitive personal data under the Nigeria Data Protection Act 2023. Ezra keeps it on your device and does not collect, transfer or process it on any server. Heart-rate entries come from timed taps or values you enter; a web browser does not optically measure your pulse without connected hardware or sensors. If you choose to share a screenshot with your doctor or anyone else, that copy is handled under their policies.</p>
+    <h2>7. Health information</h2>
+    <p>Health information is sensitive personal data under the Nigeria Data Protection Act 2023. Ezra keeps health entries on your device and does not collect, transfer or process them on a server. Blood pressure readings must come from a monitor you use; the guided check-in records rest, readiness and symptoms only and does not measure or estimate blood pressure. Heart-rate entries come from timed taps or values you enter; a web browser does not optically measure your pulse without connected hardware or sensors. If you choose to share a report or screenshot with your doctor or anyone else, that copy is handled under their policies.</p>
 
-    <h2>7. Children</h2>
+    <h2>8. Children</h2>
     <p>Ezra is meant for adults. A parent or guardian should set up and supervise use for anyone under 18.</p>
 
-    <h2>8. Changes to this policy</h2>
+    <h2>9. Changes to this policy</h2>
     <p>If this policy changes, the effective date at the top of this page will be updated. Material changes will be noted on the Log In screen.</p>
 
     <div class="callout">

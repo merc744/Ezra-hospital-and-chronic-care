@@ -12,6 +12,9 @@
   var MGDL_PER_MMOL = 18.0182;
   var TRIGGERS = ['Pollen', 'Exercise', 'Cold air', 'Smoke', 'Dust', 'Pets', 'Cold or flu', 'Stress', 'Strong smells'];
   var signupPicker = null, profilePicker = null;
+  var pendingAuth = null, otpCooldownTimer = null, otpVerifyCooldownTimer = null;
+  var otpCooldownUntil = 0, otpVerifyCooldownUntil = 0, otpBusy = false;
+  var bpRestTimer = null, bpRestEndsAt = 0, bpRestRemaining = 60;
   var tapTimes = [];
   var tapEstimate = null;
 
@@ -191,6 +194,8 @@
       period: [],
       contacts: [],
       logs: [],
+      bpReadings: [],
+      bpCheckins: [],
       meds: []
     };
   }
@@ -201,11 +206,11 @@
     d.settings = Object.assign(base.settings, d.settings || {});
     if (!Array.isArray(d.settings.custom)) d.settings.custom = [];
     ['days'].forEach(function (k) { if (!d[k] || typeof d[k] !== 'object') d[k] = {}; });
-    ['glucose', 'bpm', 'stars', 'asthma', 'period', 'contacts', 'logs', 'meds'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+    ['glucose', 'bpm', 'stars', 'asthma', 'period', 'contacts', 'logs', 'bpReadings', 'bpCheckins', 'meds'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
     return d;
   }
   function save() {
-    if (state.user) writeJSON(KEY_DATA_PREFIX + state.user.email, state.data);
+    return !!(state.user && writeJSON(KEY_DATA_PREFIX + state.user.email, state.data));
   }
   function today() {
     var k = dateKey();
@@ -243,10 +248,8 @@
       done();
     }
 
-    if (Object.keys(users).length > 0) {
-      skip.hidden = false;
-      skip.addEventListener('click', finish);
-    }
+    skip.hidden = false;
+    skip.addEventListener('click', finish);
 
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) {
@@ -267,6 +270,8 @@
   function showAuth() {
     $('#app').hidden = true;
     $('#auth').hidden = false;
+    $('#otp-step').hidden = true;
+    $('.tabs').hidden = false;
     switchAuthTab('login');
   }
 
@@ -281,6 +286,176 @@
     ts.tabIndex = isLogin ? -1 : 0;
     $('#panel-login').hidden = !isLogin;
     $('#panel-signup').hidden = isLogin;
+  }
+
+  function updateOtpResendButton() {
+    var button = $('#otp-resend');
+    var remaining = Math.max(0, Math.ceil((otpCooldownUntil - Date.now()) / 1000));
+    button.disabled = otpBusy || remaining > 0;
+    $('#otp-cancel').disabled = otpBusy;
+    button.textContent = remaining ? 'Resend code (' + remaining + 's)' : 'Resend code';
+    if (!remaining && otpCooldownTimer) {
+      clearInterval(otpCooldownTimer);
+      otpCooldownTimer = null;
+    }
+    updateOtpSubmitButton();
+  }
+
+  function updateOtpSubmitButton() {
+    var remaining = Math.max(0, Math.ceil((otpVerifyCooldownUntil - Date.now()) / 1000));
+    $('#otp-submit').disabled = otpBusy || $('#otp-code').value.trim().length !== 6 || remaining > 0;
+    if (remaining > 0) {
+      $('#otp-status').textContent = 'Too many attempts. Wait ' + remaining + ' seconds before trying another code.';
+    } else if (otpVerifyCooldownTimer) {
+      clearInterval(otpVerifyCooldownTimer);
+      otpVerifyCooldownTimer = null;
+    }
+  }
+
+  function setOtpCooldown(seconds) {
+    otpCooldownUntil = Date.now() + Math.max(0, seconds) * 1000;
+    if (otpCooldownTimer) clearInterval(otpCooldownTimer);
+    otpCooldownTimer = null;
+    updateOtpResendButton();
+    if (seconds > 0) otpCooldownTimer = setInterval(updateOtpResendButton, 250);
+  }
+
+  function setOtpVerifyCooldown(seconds) {
+    otpVerifyCooldownUntil = Date.now() + Math.max(0, seconds) * 1000;
+    if (otpVerifyCooldownTimer) clearInterval(otpVerifyCooldownTimer);
+    otpVerifyCooldownTimer = null;
+    updateOtpSubmitButton();
+    if (seconds > 0) otpVerifyCooldownTimer = setInterval(updateOtpSubmitButton, 250);
+  }
+
+  function readApiPayload(response) {
+    return response.json().catch(function () { return null; }).then(function (payload) {
+      if (!response.ok) {
+        var err = new Error(payload && typeof payload.message === 'string'
+          ? payload.message : 'The verification service could not complete this request.');
+        err.status = response.status;
+        err.retryAfter = Number(payload && payload.retryAfter) || 0;
+        throw err;
+      }
+      if (!payload || payload.ok !== true) throw new Error('The verification service returned an invalid response.');
+      return payload;
+    });
+  }
+
+  function otpRequestError(err) {
+    if (err.status === 400) return 'That code is invalid. Check it and try again.';
+    if (err.status === 410) return 'That code has expired. Request a new one.';
+    if (err.status === 429) return err.message || 'Too many attempts. Wait before trying again.';
+    if (err.status === 503) return err.message || 'Email verification is not configured yet.';
+    if (err.status === 404) return 'The email-verification API is not available at this address. Deploy Ezra with Cloudflare Pages Functions configured.';
+    if (err.status) return err.message;
+    return 'Could not reach the email verification service. Check your connection and retry.';
+  }
+
+  function requestOtpCode() {
+    if (!pendingAuth || otpBusy) return;
+    if (location.protocol === 'file:') {
+      $('#otp-status').textContent = '';
+      $('#otp-error').textContent = 'This local file cannot send email codes. Open the deployed Cloudflare Pages URL after its OTP service is configured.';
+      return;
+    }
+    otpBusy = true;
+    $('#otp-code').value = '';
+    $('#otp-error').textContent = '';
+    $('#otp-status').textContent = 'Sending a new verification code…';
+    $('#otp-submit').disabled = true;
+    updateOtpResendButton();
+    fetch('/api/send-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: pendingAuth.email })
+    }).then(readApiPayload).then(function (payload) {
+      $('#otp-status').textContent = 'Code sent. It expires in 5 minutes.';
+      setOtpCooldown(Number(payload.retryAfter) || 60);
+    }).catch(function (err) {
+      $('#otp-status').textContent = '';
+      $('#otp-error').textContent = otpRequestError(err);
+      if (err.retryAfter) setOtpCooldown(err.retryAfter);
+      else setOtpCooldown(0);
+    }).then(function () {
+      otpBusy = false;
+      updateOtpResendButton();
+      updateOtpSubmitButton();
+    });
+  }
+
+  function beginOtp(type, details) {
+    pendingAuth = Object.assign({ type: type }, details);
+    $('.tabs').hidden = true;
+    $('#panel-login').hidden = true;
+    $('#panel-signup').hidden = true;
+    $('#otp-step').hidden = false;
+    $('#otp-email').textContent = pendingAuth.email;
+    $('#otp-code').value = '';
+    $('#otp-error').textContent = '';
+    $('#otp-status').textContent = '';
+    $('#otp-submit').disabled = true;
+    setOtpCooldown(0);
+    setOtpVerifyCooldown(0);
+    $('#otp-code').focus();
+    requestOtpCode();
+  }
+
+  function cancelOtp() {
+    var type = pendingAuth ? pendingAuth.type : 'login';
+    pendingAuth = null;
+    otpBusy = false;
+    setOtpCooldown(0);
+    setOtpVerifyCooldown(0);
+    $('#otp-code').value = '';
+    $('#otp-error').textContent = '';
+    $('#otp-status').textContent = '';
+    $('#otp-step').hidden = true;
+    $('.tabs').hidden = false;
+    switchAuthTab(type === 'signup' ? 'signup' : 'login');
+  }
+
+  function completeOtp(payload) {
+    var verifiedAt = Number(payload.verifiedAt);
+    if (!pendingAuth || !verifiedAt || !isFinite(verifiedAt)) {
+      $('#otp-error').textContent = 'The verification response was incomplete. Request a new code and try again.';
+      return;
+    }
+    var auth = pendingAuth;
+    if (auth.type === 'signup') {
+      var users = readJSON(KEY_USERS, {});
+      if (users[auth.email]) {
+        $('#otp-step').hidden = true;
+        $('.tabs').hidden = false;
+        switchAuthTab('signup');
+        setFieldError($('#signup-email'), $('#signup-email-error'), 'An account with this email already exists on this device. Log in instead.');
+        pendingAuth = null;
+        return;
+      }
+      if (!writeJSON(KEY_DATA_PREFIX + auth.email, defaultData(auth.conditions, auth.loc, auth.custom))) {
+        $('#otp-status').textContent = '';
+        $('#otp-error').textContent = 'The code was verified, but this browser could not save your account. Free up browser storage, then request a new code and try again.';
+        return;
+      }
+      users[auth.email] = auth.user;
+      if (!writeJSON(KEY_USERS, users)) {
+        try { localStorage.removeItem(KEY_DATA_PREFIX + auth.email); } catch (e) { /* storage cleanup is best effort */ }
+        $('#otp-status').textContent = '';
+        $('#otp-error').textContent = 'The code was verified, but this browser could not save your account. Free up browser storage, then request a new code and try again.';
+        return;
+      }
+      $('#panel-signup').reset();
+      signupPicker.set([], []);
+    }
+    pendingAuth = null;
+    otpBusy = false;
+    setOtpCooldown(0);
+    setOtpVerifyCooldown(0);
+    $('#otp-step').hidden = true;
+    $('.tabs').hidden = false;
+    $('#otp-code').value = '';
+    startSession(auth.email, verifiedAt);
+    if (auth.type === 'signup' && state.user) toast('Email verified. Account created.');
   }
 
   function bindAuth() {
@@ -328,7 +503,7 @@
           return;
         }
         pwEl.value = '';
-        startSession(email);
+        beginOtp('login', { email: email });
       });
     });
 
@@ -361,23 +536,69 @@
       }
       var salt = randomSalt();
       hashPassword(pw, salt).then(function (h) {
-        users[email] = { name: name, email: email, salt: salt, hash: h, created: Date.now() };
-        if (!writeJSON(KEY_USERS, users)) return;
-        writeJSON(KEY_DATA_PREFIX + email, defaultData(conditions, loc, picked.customs));
-        e.target.reset();
-        signupPicker.set([], []);
-        startSession(email);
-        toast('Account created.');
+        pwEl.value = '';
+        beginOtp('signup', {
+          email: email,
+          user: { name: name, email: email, salt: salt, hash: h, created: Date.now() },
+          conditions: conditions,
+          loc: loc,
+          custom: picked.customs
+        });
       });
     });
+
+    $('#otp-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!pendingAuth || otpBusy || Date.now() < otpVerifyCooldownUntil) return;
+      var code = $('#otp-code').value.trim();
+      $('#otp-error').textContent = '';
+      if (!/^\d{6}$/.test(code)) {
+        $('#otp-error').textContent = 'Enter the 6-digit code from your email.';
+        return;
+      }
+      otpBusy = true;
+      $('#otp-submit').disabled = true;
+      $('#otp-resend').disabled = true;
+      $('#otp-cancel').disabled = true;
+      $('#otp-status').textContent = 'Verifying code…';
+      fetch('/api/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: pendingAuth.email, code: code })
+      }).then(readApiPayload).then(function (payload) {
+        $('#otp-status').textContent = '';
+        completeOtp(payload);
+      }).catch(function (err) {
+        $('#otp-status').textContent = '';
+        $('#otp-error').textContent = otpRequestError(err);
+        if (err.status === 410) setOtpCooldown(0);
+        if (err.status === 429) setOtpVerifyCooldown(err.retryAfter || 60);
+      }).then(function () {
+        otpBusy = false;
+        updateOtpResendButton();
+        if (!$('#otp-step').hidden) updateOtpSubmitButton();
+      });
+    });
+    $('#otp-code').addEventListener('input', function () {
+      updateOtpSubmitButton();
+      $('#otp-error').textContent = '';
+    });
+    $('#otp-resend').addEventListener('click', requestOtpCode);
+    $('#otp-cancel').addEventListener('click', cancelOtp);
   }
 
-  function startSession(email) {
+  function startSession(email, verifiedAt) {
     var users = readJSON(KEY_USERS, {});
-    if (!users[email]) { showAuth(); return; }
-    writeJSON(KEY_SESSION, { email: email, since: Date.now() });
+    if (!users[email] || typeof verifiedAt !== 'number' || verifiedAt <= 0) { showAuth(); return; }
+    if (!writeJSON(KEY_SESSION, { email: email, since: Date.now(), otpVerified: true, verifiedAt: verifiedAt })) {
+      showAuth();
+      $('#login-error').textContent = 'Email was verified, but this browser could not save your session. Check browser storage and try signing in again.';
+      return;
+    }
     state.user = users[email];
     state.data = loadData(email);
+    migrateBpReadings();
+    save();
     $('#auth').hidden = true;
     $('#app').hidden = false;
     var last = null;
@@ -387,6 +608,11 @@
   }
 
   function logout() {
+    cancelBpRest();
+    pendingAuth = null;
+    otpBusy = false;
+    setOtpCooldown(0);
+    setOtpVerifyCooldown(0);
     try { localStorage.removeItem(KEY_SESSION); } catch (e) { /* ignore */ }
     try { sessionStorage.removeItem(KEY_LAST_VIEW); } catch (e) { /* ignore */ }
     state.user = null;
@@ -417,6 +643,53 @@
     window.scrollTo(0, 0);
   }
 
+  function quickRoute(query) {
+    var value = String(query || '').trim().toLowerCase();
+    var destination = null, target = null, label = '';
+    if (/\b(map|location|hospital|clinic|nearby|area)\b/.test(value)) {
+      destination = 'help'; target = '#dir-search'; label = 'Hospitals and location';
+    } else if (/\b(history|readings|logs)\b/.test(value)) {
+      destination = 'track'; target = '#bp-history'; label = 'Blood pressure reading history';
+    } else if (/\b(bp|blood pressure|systolic|diastolic|pressure)\b/.test(value)) {
+      destination = 'track'; target = '#bp-form'; label = 'Blood pressure check';
+    } else if (/\b(profile|settings|account)\b/.test(value)) {
+      destination = 'profile'; target = '#profile-name'; label = 'Profile';
+    } else if (/\b(condition|conditions|glucose|diabetes)\b/.test(value)) {
+      destination = 'track'; target = '#mod-switch'; label = 'Conditions';
+    } else if (/\b(today|dashboard|home)\b/.test(value)) {
+      destination = 'today'; target = '#today-title'; label = 'Today';
+    }
+    if (!destination) {
+      $('#quick-nav-status').textContent = 'I could not match that request. Try BP check, reading history, map, conditions, or profile.';
+      return;
+    }
+    $('#quick-nav-status').textContent = 'Opening ' + label + '.';
+    navigate(destination);
+    window.setTimeout(function () {
+      var element = $(target);
+      if (element) element.scrollIntoView({ behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      if (target === '#bp-form') $('#bp-systolic').focus({ preventScroll: true });
+      if (target === '#dir-search') $('#dir-search').focus({ preventScroll: true });
+    }, 0);
+  }
+
+  function bindQuickNavigation() {
+    $('#quick-nav-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      quickRoute($('#quick-nav-input').value);
+    });
+    $('#quick-nav-input').addEventListener('input', function () {
+      $('#quick-nav-status').textContent = this.value.trim()
+        ? 'Press Go or Enter to open the matching section.'
+        : '';
+    });
+    $all('[data-quick-route]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        quickRoute(button.getAttribute('data-quick-route'));
+      });
+    });
+  }
+
   /* ---------- Conditions catalog helpers ---------- */
 
   var CAT = window.EZRA_CONDITIONS || { list: [], groups: [], custom: function () { return null; } };
@@ -435,6 +708,21 @@
       .map(condDef).filter(Boolean);
   }
   function shortName(name) { return name.replace(/\s*\(.*?\)\s*/g, ' ').trim(); }
+  function migrateBpReadings() {
+    var readings = state.data.bpReadings;
+    state.data.logs.forEach(function (log) {
+      var value = log.v && log.v.bp;
+      if (!value || readings.some(function (reading) { return reading.sourceLogId === log.id; })) return;
+      readings.push({
+        id: 'migrated-' + log.id,
+        sourceLogId: log.id,
+        cond: log.cond,
+        ts: log.ts,
+        systolic: value.s,
+        diastolic: value.d
+      });
+    });
+  }
 
   /* Searchable multi-select for conditions. */
   function makePicker(rootId) {
@@ -683,9 +971,12 @@
   function readMetric(m) {
     var id = 'gen-m-' + m.id;
     if (m.type === 'bp') {
-      var s = parseInt($('#' + id + '-s').value, 10), d = parseInt($('#' + id + '-d').value, 10);
-      if (isNaN(s) && isNaN(d)) return { v: null };
-      if (isNaN(s) || isNaN(d) || s < 50 || s > 300 || d < 30 || d > 200 || d >= s) return { err: 'Enter both blood pressure numbers, top then bottom, for example 130/85.' };
+      var sRaw = $('#' + id + '-s').value, dRaw = $('#' + id + '-d').value;
+      if (sRaw === '' && dRaw === '') return { v: null };
+      var s = Number(sRaw), d = Number(dRaw);
+      if (!Number.isInteger(s) || !Number.isInteger(d) || s < 50 || s > 300 || d < 30 || d > 200 || d >= s) {
+        return { err: 'Enter whole blood pressure numbers in range (systolic 50-300, diastolic 30-200 mmHg), with systolic greater than diastolic.' };
+      }
       return { v: { s: s, d: d } };
     }
     if (m.type === 'scale' || m.type === 'mood') {
@@ -843,12 +1134,23 @@
     var flagged = sym.filter(function (s) { return def.symptoms.some(function (d) { return symName(d) === s && symUrgent(d); }); });
     if (flagged.length) urgentMsgs.push('You noted: ' + flagged.join(', ') + '. This can be a warning sign. Call 112 or go to the nearest hospital now.');
 
-    state.data.logs.push({ id: uid(), cond: def.id, ts: now, v: values, sym: sym, notes: notes });
+    var logId = uid();
+    state.data.logs.push({ id: logId, cond: def.id, ts: now, v: values, sym: sym, notes: notes });
+    def.metrics.forEach(function (metric) {
+      var value = values[metric.id];
+      if (metric.type === 'bp' && value) {
+        state.data.bpReadings.push({
+          id: uid(), sourceLogId: logId, cond: def.id, ts: now,
+          systolic: value.s, diastolic: value.d, source: 'condition'
+        });
+      }
+    });
     save();
     state.alertFor = def.id;
     renderGeneric(def, true);
     showAlert(urgentMsgs, attnMsgs);
     renderToday();
+    renderBp();
     toast(urgentMsgs.length ? 'Saved. Please read the warning.' : 'Entry saved.');
     if (urgentMsgs.length || attnMsgs.length) $('#gen-alert').scrollIntoView({ block: 'center' });
   }
@@ -921,6 +1223,32 @@
     L.push('Conditions: ' + (conds.length ? conds.map(function (c) { return shortName(c.name); }).join(', ') : 'none listed'));
     L.push('');
 
+    var bpReadings = state.data.bpReadings.filter(function (reading) { return reading.ts >= since; })
+      .sort(function (a, b) { return b.ts - a.ts; });
+    var bpCheckins = state.data.bpCheckins.filter(function (checkin) { return checkin.ts >= since; })
+      .sort(function (a, b) { return b.ts - a.ts; });
+    L.push('BLOOD PRESSURE (mmHg)');
+    if (bpReadings.length) {
+      var sysStats = stats(bpReadings.map(function (reading) { return reading.systolic; }));
+      var diaStats = stats(bpReadings.map(function (reading) { return reading.diastolic; }));
+      var highCount = bpReadings.filter(function (reading) {
+        var status = bpStatusOf(reading);
+        return status && (status.key === 'high' || status.key === 'urgent');
+      }).length;
+      L.push('- ' + bpReadings.length + ' monitor readings. Average ' + Math.round(sysStats.avg) + '/' + Math.round(diaStats.avg) +
+        ', highest ' + sysStats.max + '/' + diaStats.max + '. ' + highCount + ' high or very high.');
+      L.push('- Latest: ' + bpReadings[0].systolic + '/' + bpReadings[0].diastolic + ' mmHg, ' +
+        bpStatusOf(bpReadings[0]).label + ', ' + fmtD(new Date(bpReadings[0].ts)) + '.');
+      L.push('- Recent entries: ' + bpReadings.slice(0, 10).map(function (reading) {
+        return reading.systolic + '/' + reading.diastolic + ' mmHg (' + bpStatusOf(reading).label + ', ' +
+          fmtD(new Date(reading.ts)) + ')';
+      }).join('; ') + '.');
+    } else L.push('- No monitor readings in this period.');
+    if (bpCheckins.length) {
+      L.push('- Guided check-ins: ' + bpCheckins.length + '. These record rest, readiness, or symptoms only; they do not measure blood pressure.');
+    }
+    L.push('');
+
     if (hasCond('diabetes')) {
       var g = state.data.glucose.filter(function (x) { return x.ts >= since; });
       L.push('BLOOD GLUCOSE (mg/dL)');
@@ -970,6 +1298,7 @@
       if (!logs.length) { L.push('- No entries in this period.'); L.push(''); return; }
       L.push('- ' + logs.length + (logs.length === 1 ? ' entry.' : ' entries.'));
       c.metrics.forEach(function (m) {
+        if (m.type === 'bp') return;
         var vals = logs.filter(function (l) { return l.v[m.id] != null; });
         if (!vals.length) return;
         if (m.type === 'bp') {
@@ -1045,6 +1374,7 @@
     $('#topbar-loc-text').textContent = s.state ? (s.area ? s.area + ', ' : '') + s.state : 'Set location';
     renderToday();
     renderTrack();
+    renderBp();
     renderDirectory();
     renderProfile();
   }
@@ -1058,7 +1388,8 @@
     var match = function (arr) {
       return arr.some(function (x) { return x.ts ? dateKey(new Date(x.ts)) === key : x.date === key; });
     };
-    return match(state.data.glucose) || match(state.data.asthma) || match(state.data.period) || match(state.data.logs);
+    return match(state.data.glucose) || match(state.data.asthma) || match(state.data.period) ||
+      match(state.data.logs) || match(state.data.bpReadings) || match(state.data.bpCheckins);
   }
 
   function stepGoalMet(key) {
@@ -1239,6 +1570,231 @@
         '<button type="button" class="log-del" data-del="bpm" data-id="' + esc(r.id) + '">Delete</button></li>';
     }).join('') : '<li class="log-empty">No BPM readings logged.</li>';
     if (latest && !tapEstimate && document.activeElement !== $('#bpm-input')) $('#bpm-input').value = String(latest.value);
+  }
+
+  function bpMetricDefinition() {
+    var def = CAT_BY_ID.hypertension;
+    return def ? def.metrics.filter(function (metric) { return metric.type === 'bp'; })[0] : null;
+  }
+  function bpStatusOf(reading) {
+    var metric = bpMetricDefinition();
+    return metric ? classify(metric, { s: reading.systolic, d: reading.diastolic }, 'hypertension', reading.ts) : null;
+  }
+  function addBpSummaryItem(root, label, value, status) {
+    var item = document.createElement('div');
+    item.className = 'bp-summary-item';
+    var title = document.createElement('span');
+    title.textContent = label;
+    var content = document.createElement('strong');
+    content.textContent = value;
+    item.appendChild(title);
+    item.appendChild(content);
+    if (status) {
+      var tag = document.createElement('span');
+      tag.className = 'tag tag-' + status.key;
+      tag.textContent = status.label;
+      item.appendChild(tag);
+    }
+    root.appendChild(item);
+  }
+  function renderBp() {
+    if (!state.data) return;
+    var readings = state.data.bpReadings.slice().sort(function (a, b) { return b.ts - a.ts; });
+    var checkins = state.data.bpCheckins.slice().sort(function (a, b) { return b.ts - a.ts; });
+    var systolic = stats(readings.map(function (reading) { return Number(reading.systolic); }));
+    var diastolic = stats(readings.map(function (reading) { return Number(reading.diastolic); }));
+    var summary = $('#bp-summary');
+    summary.textContent = '';
+    var latest = readings[0];
+    addBpSummaryItem(summary, 'Latest reading', latest ? latest.systolic + '/' + latest.diastolic + ' mmHg' : 'No reading yet', latest ? bpStatusOf(latest) : null);
+    addBpSummaryItem(summary, 'Average', systolic && diastolic
+      ? Math.round(systolic.avg) + '/' + Math.round(diastolic.avg) + ' mmHg'
+      : 'No average yet');
+    addBpSummaryItem(summary, 'Guided check-ins', String(checkins.length));
+
+    var alert = $('#bp-alert');
+    var latestStatus = latest ? bpStatusOf(latest) : null;
+    if (latestStatus && latestStatus.key === 'urgent') {
+      alert.textContent = latestStatus.msg;
+      alert.hidden = false;
+    } else if (latestStatus && latestStatus.key === 'high') {
+      alert.textContent = 'This reading is high. Sit quietly for 5 minutes, repeat it using your monitor instructions, and contact your care team if it remains high.';
+      alert.hidden = false;
+    } else if (latestStatus && latestStatus.key === 'low') {
+      alert.textContent = 'This reading is low. If you feel faint, confused, weak, or unwell, seek urgent medical advice.';
+      alert.hidden = false;
+    } else {
+      alert.textContent = '';
+      alert.hidden = true;
+    }
+
+    var entries = readings.map(function (reading) {
+      return { kind: 'reading', value: reading, ts: reading.ts, status: bpStatusOf(reading) };
+    }).concat(checkins.map(function (checkin) {
+      return { kind: 'checkin', value: checkin, ts: checkin.ts, status: { key: 'checkin', label: 'Guided check-in' } };
+    })).sort(function (a, b) { return b.ts - a.ts; });
+    var filter = $('#bp-filter-status').value;
+    if (filter !== 'all') entries = entries.filter(function (entry) {
+      return filter === 'checkin' ? entry.kind === 'checkin' : entry.kind === 'reading' && entry.status && entry.status.key === filter;
+    });
+
+    var list = $('#bp-history-list');
+    list.textContent = '';
+    if (!entries.length) {
+      var empty = document.createElement('li');
+      empty.className = 'log-empty';
+      empty.textContent = filter === 'all' ? 'No BP readings or guided check-ins yet.' : 'No matching history entries.';
+      list.appendChild(empty);
+      return;
+    }
+    entries.forEach(function (entry) {
+      var li = document.createElement('li');
+      var main = document.createElement('span');
+      main.className = 'log-main';
+      if (entry.kind === 'reading') {
+        main.appendChild(document.createTextNode(entry.value.systolic + '/' + entry.value.diastolic + ' mmHg '));
+      } else {
+        main.textContent = 'Guided check-in ';
+      }
+      var tag = document.createElement('span');
+      tag.className = 'tag tag-' + entry.status.key;
+      tag.textContent = entry.status.label;
+      main.appendChild(tag);
+      var meta = document.createElement('span');
+      meta.className = 'log-meta';
+      if (entry.kind === 'reading') {
+        meta.textContent = fmtTime(entry.ts) + (entry.value.source === 'condition' ? ' · Condition tracker' : '');
+      } else {
+        var details = ['60-second rest completed'];
+        if (entry.value.readiness && entry.value.readiness.length) details.push('Ready: ' + entry.value.readiness.join(', '));
+        if (entry.value.symptoms && entry.value.symptoms.length) details.push('Symptoms: ' + entry.value.symptoms.join(', '));
+        else details.push('No listed symptoms');
+        meta.textContent = fmtTime(entry.ts) + ' · ' + details.join(' · ') + ' · No BP measured';
+      }
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'log-del';
+      remove.setAttribute('data-del', entry.kind === 'reading' ? 'bpReadings' : 'bpCheckins');
+      remove.setAttribute('data-id', entry.value.id);
+      remove.textContent = 'Delete';
+      li.appendChild(main);
+      li.appendChild(meta);
+      li.appendChild(remove);
+      list.appendChild(li);
+    });
+  }
+  function updateBpPreview() {
+    var systolic = $('#bp-systolic').value;
+    var diastolic = $('#bp-diastolic').value;
+    var preview = $('#bp-preview');
+    if (systolic === '' || diastolic === '') { preview.textContent = ''; return; }
+    var reading = { systolic: Number(systolic), diastolic: Number(diastolic), ts: Date.now() };
+    if (!isFinite(reading.systolic) || !isFinite(reading.diastolic) || reading.systolic <= reading.diastolic) {
+      preview.textContent = 'Enter a valid systolic value greater than the diastolic value.';
+      return;
+    }
+    var status = bpStatusOf(reading);
+    preview.textContent = 'Status for ' + reading.systolic + '/' + reading.diastolic + ' mmHg: ' + (status ? status.label : 'Not classified') + '.';
+  }
+  function startBpRest() {
+    if (bpRestTimer) clearInterval(bpRestTimer);
+    $('#bp-checkin-form').hidden = true;
+    $('#bp-checkin-form').reset();
+    $('#bp-checkin-alert').hidden = true;
+    $('#bp-checkin-alert').textContent = '';
+    bpRestEndsAt = Date.now() + 60000;
+    bpRestRemaining = 60;
+    $('#bp-rest-start').disabled = true;
+    $('#bp-rest-cancel').hidden = false;
+    $('#bp-rest-timer').textContent = 'Rest quietly. 60 seconds remaining.';
+    bpRestTimer = setInterval(function () {
+      var remaining = Math.max(0, Math.ceil((bpRestEndsAt - Date.now()) / 1000));
+      if (remaining !== bpRestRemaining) {
+        bpRestRemaining = remaining;
+        $('#bp-rest-timer').textContent = remaining
+          ? 'Rest quietly. ' + remaining + ' seconds remaining.'
+          : 'Rest complete. Review the checklist below; this does not measure blood pressure.';
+      }
+      if (remaining === 0) {
+        clearInterval(bpRestTimer);
+        bpRestTimer = null;
+        $('#bp-rest-start').disabled = false;
+        $('#bp-rest-cancel').hidden = true;
+        $('#bp-checkin-form').hidden = false;
+      }
+    }, 250);
+  }
+  function cancelBpRest() {
+    if (bpRestTimer) clearInterval(bpRestTimer);
+    bpRestTimer = null;
+    bpRestRemaining = 60;
+    $('#bp-rest-start').disabled = false;
+    $('#bp-rest-cancel').hidden = true;
+    $('#bp-checkin-form').hidden = true;
+    $('#bp-rest-timer').textContent = 'Rest stopped. Start again when you are ready.';
+  }
+  function updateBpCheckinAlert() {
+    var severe = $all('#bp-checkin-form input[name="bp-symptom"]:checked').some(function (input) {
+      return input.value !== 'Dizziness';
+    });
+    var alert = $('#bp-checkin-alert');
+    alert.textContent = severe
+      ? 'These symptoms may need emergency care. Call 112 now or go to the nearest hospital.'
+      : '';
+    alert.hidden = !severe;
+  }
+  function bindBloodPressure() {
+    $('#bp-systolic').addEventListener('input', updateBpPreview);
+    $('#bp-diastolic').addEventListener('input', updateBpPreview);
+    $('#bp-filter-status').addEventListener('change', renderBp);
+    $('#bp-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var systolicInput = $('#bp-systolic'), diastolicInput = $('#bp-diastolic');
+      var systolic = Number(systolicInput.value), diastolic = Number(diastolicInput.value);
+      var error = $('#bp-error');
+      if (!Number.isInteger(systolic) || systolic < 50 || systolic > 300 ||
+          !Number.isInteger(diastolic) || diastolic < 30 || diastolic > 200 || systolic <= diastolic) {
+        var message = 'Enter whole numbers in range (systolic 50-300, diastolic 30-200 mmHg), with systolic greater than diastolic.';
+        setFieldError(systolicInput, error, message);
+        setFieldError(diastolicInput, error, message);
+        return;
+      }
+      setFieldError(systolicInput, error, '');
+      setFieldError(diastolicInput, error, '');
+      state.data.bpReadings.push({ id: uid(), ts: Date.now(), systolic: systolic, diastolic: diastolic, source: 'manual' });
+      if (!save()) {
+        state.data.bpReadings.pop();
+        return;
+      }
+      $('#bp-form').reset();
+      $('#bp-preview').textContent = '';
+      renderBp();
+      toast('BP reading saved.');
+    });
+    $('#bp-rest-start').addEventListener('click', startBpRest);
+    $('#bp-rest-cancel').addEventListener('click', cancelBpRest);
+    $('#bp-checkin-form').addEventListener('change', updateBpCheckinAlert);
+    $('#bp-checkin-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var readiness = $all('#bp-checkin-form input[name="bp-ready"]:checked').map(function (input) { return input.value; });
+      var symptoms = $all('#bp-checkin-form input[name="bp-symptom"]:checked').map(function (input) { return input.value; });
+      state.data.bpCheckins.push({ id: uid(), ts: Date.now(), readiness: readiness, symptoms: symptoms, restSeconds: 60 });
+      if (!save()) {
+        state.data.bpCheckins.pop();
+        return;
+      }
+      $('#bp-checkin-form').reset();
+      $('#bp-checkin-form').hidden = true;
+      $('#bp-checkin-alert').hidden = true;
+      $('#bp-rest-timer').textContent = 'Check-in saved. No BP value was measured.';
+      renderBp();
+      toast('Guided check-in saved.');
+      if (symptoms.some(function (symptom) { return symptom !== 'Dizziness'; })) {
+        var alert = $('#bp-alert');
+        alert.textContent = 'You recorded a severe symptom in your guided check-in. If it is happening now, call 112 or go to the nearest hospital.';
+        alert.hidden = false;
+      }
+    });
   }
 
   /* Glucose */
@@ -1717,13 +2273,31 @@
       if (del && state.data) {
         var coll = del.getAttribute('data-del'), id = del.getAttribute('data-id');
         askConfirm('Delete this entry?', 'Delete', function () {
+          var previousCollection = state.data[coll];
+          var previousReadings = state.data.bpReadings;
+          var previousLogs = state.data.logs;
+          if (coll === 'logs') {
+            state.data.bpReadings = state.data.bpReadings.filter(function (reading) { return reading.sourceLogId !== id; });
+          } else if (coll === 'bpReadings') {
+            var reading = state.data.bpReadings.filter(function (item) { return item.id === id; })[0];
+            if (reading && reading.sourceLogId) {
+              state.data.logs = state.data.logs.filter(function (log) { return log.id !== reading.sourceLogId; });
+            }
+          }
           state.data[coll] = state.data[coll].filter(function (x) { return x.id !== id; });
-          save();
+          if (!save()) {
+            state.data[coll] = previousCollection;
+            state.data.bpReadings = previousReadings;
+            state.data.logs = previousLogs;
+            return;
+          }
           renderAll();
           toast('Deleted.');
         });
       }
     });
+    bindQuickNavigation();
+    bindBloodPressure();
 
     // Theme
     $('#theme-toggle').addEventListener('click', function () {
@@ -2186,8 +2760,13 @@
     runSplash(function () {
       var session = readJSON(KEY_SESSION, null);
       var users = readJSON(KEY_USERS, {});
-      if (session && session.email && users[session.email]) startSession(session.email);
-      else showAuth();
+      if (session && session.email && session.otpVerified === true &&
+          typeof session.verifiedAt === 'number' && users[session.email]) {
+        startSession(session.email, session.verifiedAt);
+      } else {
+        try { localStorage.removeItem(KEY_SESSION); } catch (e) { /* ignore */ }
+        showAuth();
+      }
     });
 
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
