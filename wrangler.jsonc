@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ezra-health",
+  "pages_build_output_dir": ".",
+  "compatibility_date": "2026-11-01",
+  "kv_namespaces": [
+    {
+      "binding": "OTP_STORE",
+      "id": "a6f4c9edeac04763a6a96f1e1dfef016"
+    }
+  ]
+}
