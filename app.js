@@ -275,6 +275,8 @@
     $('#app').hidden = true;
     $('#auth').hidden = false;
     $('#otp-step').hidden = true;
+    $('#panel-reset').hidden = true;
+    $('#panel-reset-password').hidden = true;
     $('.tabs').hidden = false;
     switchAuthTab('login');
   }
@@ -290,6 +292,22 @@
     ts.tabIndex = isLogin ? -1 : 0;
     $('#panel-login').hidden = !isLogin;
     $('#panel-signup').hidden = isLogin;
+    $('#panel-reset').hidden = true;
+    $('#panel-reset-password').hidden = true;
+  }
+
+  function showResetEmailForm(email) {
+    $('#auth').hidden = false;
+    $('.tabs').hidden = true;
+    $('#panel-login').hidden = true;
+    $('#panel-signup').hidden = true;
+    $('#otp-step').hidden = true;
+    $('#panel-reset-password').hidden = true;
+    $('#panel-reset').hidden = false;
+    $('#reset-email').value = email || '';
+    $('#reset-email-error').textContent = '';
+    $('#reset-error').textContent = '';
+    $('#reset-email').focus();
   }
 
   function updateOtpResendButton() {
@@ -393,12 +411,15 @@
     $('.tabs').hidden = true;
     $('#panel-login').hidden = true;
     $('#panel-signup').hidden = true;
+    $('#panel-reset').hidden = true;
+    $('#panel-reset-password').hidden = true;
     $('#otp-step').hidden = false;
     $('#otp-email').textContent = pendingAuth.email;
     $('#otp-code').value = '';
     $('#otp-error').textContent = '';
     $('#otp-status').textContent = '';
     $('#otp-submit').disabled = true;
+    $('#otp-title').textContent = type === 'reset' ? 'Verify your email to reset password' : 'Verify your email';
     setOtpCooldown(0);
     setOtpVerifyCooldown(0);
     $('#otp-code').focus();
@@ -407,6 +428,7 @@
 
   function cancelOtp() {
     var type = pendingAuth ? pendingAuth.type : 'login';
+    var email = pendingAuth ? pendingAuth.email : '';
     pendingAuth = null;
     otpBusy = false;
     setOtpCooldown(0);
@@ -415,8 +437,12 @@
     $('#otp-error').textContent = '';
     $('#otp-status').textContent = '';
     $('#otp-step').hidden = true;
-    $('.tabs').hidden = false;
-    switchAuthTab(type === 'signup' ? 'signup' : 'login');
+    if (type === 'reset') {
+      showResetEmailForm(email);
+    } else {
+      $('.tabs').hidden = false;
+      switchAuthTab(type === 'signup' ? 'signup' : 'login');
+    }
   }
 
   function completeOtp(payload) {
@@ -426,6 +452,28 @@
       return;
     }
     var auth = pendingAuth;
+    if (auth.type === 'reset') {
+      var resetUsers = readJSON(KEY_USERS, {});
+      if (!resetUsers[auth.email]) {
+        pendingAuth = null;
+        otpBusy = false;
+        setOtpCooldown(0);
+        setOtpVerifyCooldown(0);
+        showResetEmailForm(auth.email);
+        $('#reset-error').textContent = 'This account is no longer saved on this device. Check the email address and try again.';
+        return;
+      }
+      otpBusy = false;
+      setOtpCooldown(0);
+      setOtpVerifyCooldown(0);
+      $('#otp-step').hidden = true;
+      $('#panel-reset-password').hidden = false;
+      $('#reset-password-error').textContent = '';
+      $('#reset-new-password').value = '';
+      $('#reset-confirm-password').value = '';
+      $('#reset-new-password').focus();
+      return;
+    }
     if (auth.type === 'signup') {
       var users = readJSON(KEY_USERS, {});
       if (users[auth.email]) {
@@ -481,6 +529,81 @@
         $('#signup-name').focus();
       });
     });
+    $('#forgot-password').addEventListener('click', function () {
+      $('#login-error').textContent = '';
+      $('#login-success').textContent = '';
+      showResetEmailForm($('#login-email').value.trim());
+    });
+    $('#reset-back-login').addEventListener('click', function () {
+      $('#reset-error').textContent = '';
+      $('.tabs').hidden = false;
+      switchAuthTab('login');
+    });
+
+    $('#panel-reset').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var emailEl = $('#reset-email');
+      var email = normEmail(emailEl.value);
+      $('#reset-error').textContent = '';
+      if (!validEmail(email)) {
+        setFieldError(emailEl, $('#reset-email-error'), 'Enter a valid email address.');
+        return;
+      }
+      setFieldError(emailEl, $('#reset-email-error'), '');
+      var users = readJSON(KEY_USERS, {});
+      if (!users[email]) {
+        $('#reset-error').textContent = 'No account on this device uses that email. Check the spelling or sign up.';
+        return;
+      }
+      beginOtp('reset', { email: email });
+    });
+
+    $('#panel-reset-password').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!pendingAuth || pendingAuth.type !== 'reset') return;
+      var passwordEl = $('#reset-new-password');
+      var confirmEl = $('#reset-confirm-password');
+      var password = passwordEl.value;
+      var confirmation = confirmEl.value;
+      var valid = true;
+      $('#reset-password-error').textContent = '';
+      if (password.length < 8) {
+        setFieldError(passwordEl, $('#reset-new-password-error'), 'Use at least 8 characters.');
+        valid = false;
+      } else {
+        setFieldError(passwordEl, $('#reset-new-password-error'), '');
+      }
+      if (confirmation !== password || !confirmation) {
+        setFieldError(confirmEl, $('#reset-confirm-password-error'), 'Enter the same password in both fields.');
+        valid = false;
+      } else {
+        setFieldError(confirmEl, $('#reset-confirm-password-error'), '');
+      }
+      if (!valid) return;
+
+      var email = pendingAuth.email;
+      var users = readJSON(KEY_USERS, {});
+      if (!users[email]) {
+        $('#reset-password-error').textContent = 'This account is no longer saved on this device. Start the reset again.';
+        return;
+      }
+      var salt = randomSalt();
+      hashPassword(password, salt).then(function (hash) {
+        users[email].salt = salt;
+        users[email].hash = hash;
+        if (!writeJSON(KEY_USERS, users)) return;
+        pendingAuth = null;
+        passwordEl.value = '';
+        confirmEl.value = '';
+        $('#panel-reset-password').hidden = true;
+        $('.tabs').hidden = false;
+        switchAuthTab('login');
+        $('#login-email').value = email;
+        $('#login-password').value = '';
+        $('#login-error').textContent = '';
+        $('#login-success').textContent = 'Your password has been reset. Log in with your new password.';
+      });
+    });
 
     $('#panel-login').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -488,6 +611,7 @@
       var email = normEmail(emailEl.value), pw = pwEl.value;
       var ok = true;
       $('#login-error').textContent = '';
+      $('#login-success').textContent = '';
       if (!validEmail(email)) { setFieldError(emailEl, $('#login-email-error'), 'Enter a valid email address.'); ok = false; }
       else setFieldError(emailEl, $('#login-email-error'), '');
       if (!pw) { setFieldError(pwEl, $('#login-password-error'), 'Enter your password.'); ok = false; }

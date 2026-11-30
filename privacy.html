@@ -24,7 +24,7 @@
     <p class="doc-date">Effective November 29, 2026</p>
 
     <div class="callout">
-      <p><strong>The short version:</strong> Your health entries stay in your browser on your device and are not uploaded. Ezra sends your email address and a temporary verification code through Cloudflare and Resend to verify sign-in. These services do not receive your health entries.</p>
+      <p><strong>The short version:</strong> Your health entries stay in your browser on your device and are not uploaded. Ezra sends your email address and a temporary verification code through Cloudflare and Brevo for account verification and password resets. These services do not receive your health entries.</p>
     </div>
 
     <h2>1. What Ezra stores</h2>
@@ -39,7 +39,7 @@
     </ul>
 
     <h2>2. Email verification and service providers</h2>
-    <p>When you register or sign in, Ezra sends your email address to a Cloudflare Pages Function. The function creates a one-time code and asks Resend to deliver it to you. The code is valid for 5 minutes. Cloudflare KV stores a keyed hash of the code temporarily; it does not store the code itself. The verification code and email address are sent to Resend for delivery. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a> and <a href="https://resend.com/legal/privacy-policy">Resend privacy policy</a> for their handling of service data.</p>
+    <p>When you register, sign in, or reset your password, Ezra sends your email address to a Cloudflare Pages Function. The function creates a one-time code and asks Brevo to deliver it to you. The code is valid for 5 minutes. Cloudflare KV stores a keyed hash of the code temporarily; it does not store the code itself. The verification code and email address are sent to Brevo for delivery. See the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a> and <a href="https://www.brevo.com/legal/privacypolicy/">Brevo privacy policy</a> for their handling of service data.</p>
     <p>Ezra does not send passwords or health entries to these services. Your account profile and health records remain in this browser and are not synchronized to a server.</p>
 
     <h2>3. What Ezra does not do</h2>

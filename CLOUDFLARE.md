@@ -24,13 +24,15 @@ In Cloudflare Pages, also verify the binding under **Settings > Bindings** for P
 
 Add these Pages environment values:
 
-- Secret `RESEND_API_KEY`: a valid Resend API key.
-- Variable or secret `OTP_FROM_EMAIL`: a sender address on a Resend-verified domain, for example `Ezra <verify@your-domain.com>` or `verify@your-domain.com`.
+- Secret `BREVO_API_KEY`: a valid Brevo API key.
+- Variable or secret `OTP_FROM_EMAIL`: a sender email address configured and verified in Brevo, for example `verify@your-domain.com`.
 - Secret `OTP_HMAC_SECRET`: a random secret containing at least 32 characters.
+
+`OTP_FROM_EMAIL` is the verified sender; recipients can use any valid email address and do not need a custom domain.
 
 Redeploy after configuring bindings and values. `send-otp` reads the binding through `context.env.OTP_STORE`; it does not read a worker-global `OTP_STORE`.
 
-Resend failures now return `resendStatus` and `resendError` in the JSON response, and storage failures identify `OTP_STORE`. The frontend displays those API messages.
+Brevo failures now return `brevoStatus` and `brevoError` in the JSON response, and storage failures identify `OTP_STORE`. The frontend displays those API messages.
 
 ## Direct-upload command from cmd.exe
 
@@ -49,4 +51,4 @@ curl.exe -i https://ezra-health.pages.dev/api/send-otp
 curl.exe -i -X POST https://ezra-health.pages.dev/api/send-otp -H "Content-Type: application/json" -d "{\"email\":\"you@example.com\"}"
 ```
 
-For a `503`, the response identifies the exact missing `OTP_STORE`, `RESEND_API_KEY`, `OTP_FROM_EMAIL`, or `OTP_HMAC_SECRET` item. For a `502`, inspect `resendStatus` and `resendError`; confirm that `OTP_FROM_EMAIL` is verified in Resend and authorized for the Resend API key.
+For a `503`, the response identifies the exact missing `OTP_STORE`, `BREVO_API_KEY`, `OTP_FROM_EMAIL`, or `OTP_HMAC_SECRET` item. For a `502`, inspect `brevoStatus` and `brevoError`; confirm that `OTP_FROM_EMAIL` is configured as a verified sender in Brevo and that the API key is valid.

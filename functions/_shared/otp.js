@@ -41,11 +41,11 @@ export function getOtpConfigurationError(env) {
       typeof env.OTP_STORE.put !== 'function' || typeof env.OTP_STORE.delete !== 'function') {
     return 'Missing Pages binding: OTP_STORE (KV namespace).';
   }
-  if (typeof env.RESEND_API_KEY !== 'string' || !env.RESEND_API_KEY.trim()) {
-    return 'Missing environment variable: RESEND_API_KEY.';
+  if (typeof env.BREVO_API_KEY !== 'string' || !env.BREVO_API_KEY.trim()) {
+    return 'Missing environment variable: BREVO_API_KEY.';
   }
   if (typeof env.OTP_FROM_EMAIL !== 'string' || !validEmail(env.OTP_FROM_EMAIL.trim())) {
-    return 'Missing or invalid environment variable: OTP_FROM_EMAIL (use a verified Resend sender address).';
+    return 'Missing or invalid environment variable: OTP_FROM_EMAIL (use a verified Brevo sender address).';
   }
   if (typeof env.OTP_HMAC_SECRET !== 'string' || env.OTP_HMAC_SECRET.length < 32) {
     return 'Missing or invalid environment variable: OTP_HMAC_SECRET (at least 32 characters).';

@@ -80,9 +80,24 @@
             <input id="login-password" name="password" type="password" autocomplete="current-password" required>
             <p class="field-error" id="login-password-error"></p>
           </div>
+          <p class="auth-switch"><button type="button" class="link-btn" id="forgot-password">Forgot password?</button></p>
           <p class="form-error" id="login-error" role="alert"></p>
+          <p class="form-ok" id="login-success" role="status"></p>
           <button type="submit" class="btn btn-primary btn-block">Log In</button>
           <p class="auth-switch">New to Ezra? <button type="button" class="link-btn" data-goto-tab="signup">Create an account</button></p>
+        </form>
+
+        <form id="panel-reset" class="auth-panel" hidden novalidate>
+          <h2>Reset your password</h2>
+          <p class="small muted">Enter the email address registered on this device. We’ll send you a 6-digit code.</p>
+          <div class="field">
+            <label for="reset-email">Email</label>
+            <input id="reset-email" name="email" type="email" autocomplete="email" required>
+            <p class="field-error" id="reset-email-error"></p>
+          </div>
+          <p class="form-error" id="reset-error" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-block">Send reset code</button>
+          <p class="auth-switch"><button type="button" class="link-btn" id="reset-back-login">Back to Log In</button></p>
         </form>
 
         <form id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" class="auth-panel" hidden novalidate>
@@ -133,6 +148,23 @@
           <p class="field-hint picker-hint">Search more than 40 conditions, or type your own. You can change this later in Profile.</p>
           <p class="form-error" id="signup-error" role="alert"></p>
           <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+        </form>
+
+        <form id="panel-reset-password" class="auth-panel" hidden novalidate>
+          <h2>Choose a new password</h2>
+          <div class="field">
+            <label for="reset-new-password">New password</label>
+            <input id="reset-new-password" name="password" type="password" autocomplete="new-password" minlength="8" required aria-describedby="reset-password-hint">
+            <p class="field-hint" id="reset-password-hint">At least 8 characters.</p>
+            <p class="field-error" id="reset-new-password-error"></p>
+          </div>
+          <div class="field">
+            <label for="reset-confirm-password">Confirm new password</label>
+            <input id="reset-confirm-password" name="confirm-password" type="password" autocomplete="new-password" required>
+            <p class="field-error" id="reset-confirm-password-error"></p>
+          </div>
+          <p class="form-error" id="reset-password-error" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-block">Update password</button>
         </form>
 
         <section id="otp-step" class="auth-panel otp-step" aria-labelledby="otp-title" hidden>
@@ -843,7 +875,7 @@
 
           <article class="card">
             <h3>About your data</h3>
-            <p class="small">Health entries stay in this browser on this device and are not uploaded. Your email address and one-time code pass through Cloudflare and Resend for verification; your password and health entries do not. Clearing browser data removes your local entries.</p>
+            <p class="small">Health entries stay in this browser on this device and are not uploaded. Your email address and one-time code pass through Cloudflare and Brevo for verification; your password and health entries do not. Clearing browser data removes your local entries.</p>
             <ul class="link-list">
               <li><a href="privacy.html">Privacy Policy</a></li>
               <li><a href="terms.html">Terms and Conditions</a></li>
